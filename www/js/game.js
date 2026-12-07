@@ -1,36 +1,40 @@
-/* Botcha · Hunter OS — game logic (no build step, no dependencies) */
+/* Botcha · Hunter OS — game client (talks to Supabase; answers never reach the browser before you pick) */
 (() => {
 'use strict';
 
 // ---------- config ----------
-const SITE = 'botcha-iota.vercel.app'; // change when you add your own domain
-const LAUNCH = new Date(2026, 11, 1); // Day 1 = 1 Dec 2026 (local time)
+const CFG = window.BOTCHA_CONFIG || {};
+const SITE = CFG.site || location.host;
 const ROUNDS_PER_MISSION = 5;
 const ROUND_SECS = 20;
 const RANKS = [[0,'ROOKIE'],[500,'AGENT I'],[1500,'AGENT II'],[3000,'AGENT III'],[6000,'GHOST']];
-const ROUNDS = window.BOTCHA_ROUNDS || [];
+const sb = window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: true, autoRefreshToken: true } });
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const today = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate()); };
-const dayNo = () => Math.floor((today() - LAUNCH) / 864e5) + 1;
-function rng(seed){ return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
-function shuffle(a, r){ a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 const rankFor = xp => { let r = RANKS[0]; for (const k of RANKS) if (xp >= k[0]) r = k; return r; };
 const nextRank = xp => RANKS.find(k => k[0] > xp);
+const fmt = n => Number(n || 0).toLocaleString('en-IN');
+async function rpc(fn, args){
+  const { data, error } = await sb.rpc(fn, args || {});
+  if (error) throw new Error(error.message || 'Network error');
+  return data;
+}
 
-// ---------- storage (safe if unavailable) ----------
-const KEY = 'botcha_v1';
-const blank = { introSeen:false, xp:0, played:0, correct:0, total:0, streak:0, lastDay:0, best:0, results:{}, fool:[], muted:false };
-let S = load();
-function load(){ try { return Object.assign({}, blank, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){ return Object.assign({}, blank); } }
-function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
+// ---------- local settings (device only) ----------
+const KEY = 'botcha_local_v2';
+let L = { introSeen:false, muted:false };
+try { Object.assign(L, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){}
+const saveL = () => { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch(e){} };
+
+// ---------- server state ----------
+let ME = null; // { day, profile, today, answered_today, history }
 
 // ---------- sound ----------
 let ac = null;
 function beep(freqs, dur = .09, type = 'square', gain = .05){
-  if (S.muted) return;
+  if (L.muted) return;
   try {
     ac = ac || new (window.AudioContext || window.webkitAudioContext)();
     const t0 = ac.currentTime;
@@ -59,116 +63,161 @@ document.querySelectorAll('[data-logo]').forEach(e => e.innerHTML = MARK + WORD)
 document.querySelectorAll('[data-logo-row]').forEach(e => e.innerHTML = MARK + WORD);
 
 // ---------- screens ----------
-const screens = ['intro','home','round','results','fool','how'];
+const screens = ['load','intro','home','round','results','fool','how','lb'];
 function show(name){
-  screens.forEach(s => $('s-' + s).hidden = s !== name);
+  screens.forEach(s => { const el = $('s-' + s); if (el) el.hidden = s !== name; });
   window.scrollTo(0, 0);
   if (name === 'home') renderHome();
   if (name === 'fool') renderFool();
+  if (name === 'lb') loadLb(lbScope);
 }
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => show('home')));
+function toastMsg(text){
+  const to = $('toast'); to.className = 'toast lose'; to.innerHTML = `${esc(text)}`;
+  void to.offsetWidth; to.classList.add('go');
+}
+
+// ---------- boot / connection ----------
+async function connect(){
+  $('retryBtn').hidden = true; $('loadMsg').textContent = 'Connecting to HQ…'; show('load');
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) {
+      const { error } = await sb.auth.signInAnonymously();
+      if (error) throw new Error(error.message);
+    }
+    ME = await rpc('get_me');
+    show(L.introSeen ? 'home' : 'intro');
+  } catch (e) {
+    $('loadMsg').textContent = navigator.onLine === false
+      ? "You're offline. Botcha needs an internet connection."
+      : "Couldn't reach HQ. Check your connection and try again.";
+    $('retryBtn').hidden = false;
+    console.error(e);
+  }
+}
+$('retryBtn').addEventListener('click', connect);
+async function refreshMe(){ try { ME = await rpc('get_me'); } catch(e){} }
 
 // ---------- intro ----------
 const slides = $('introSlides');
 let slideI = 0;
-function setSlide(i){
-  slideI = i;
-  slides.children[i].scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' });
-  [...$('introDots').children].forEach((d, k) => d.classList.toggle('on', k === i));
-  $('introNext').textContent = i === slides.children.length - 1 ? "LET'S HUNT" : 'NEXT';
-}
-slides.addEventListener('scroll', () => {
-  const i = Math.round(slides.scrollLeft / slides.clientWidth);
-  if (i !== slideI) { slideI = i; [...$('introDots').children].forEach((d, k) => d.classList.toggle('on', k === i)); $('introNext').textContent = i === slides.children.length - 1 ? "LET'S HUNT" : 'NEXT'; }
-}, { passive:true });
+const lastSlide = () => slides.children.length - 1;
+function markSlide(i){ slideI = i; [...$('introDots').children].forEach((d, k) => d.classList.toggle('on', k === i)); $('introNext').textContent = i === lastSlide() ? "LET'S HUNT" : 'NEXT'; }
+slides.addEventListener('scroll', () => { const i = Math.round(slides.scrollLeft / slides.clientWidth); if (i !== slideI) markSlide(i); }, { passive:true });
 $('introNext').addEventListener('click', () => {
-  if (slideI < slides.children.length - 1) setSlide(slideI + 1);
-  else { S.introSeen = true; save(); show('home'); }
+  if (slideI < lastSlide()) { slides.children[slideI + 1].scrollIntoView({ behavior:'smooth', inline:'center', block:'nearest' }); markSlide(slideI + 1); }
+  else { L.introSeen = true; saveL(); show('home'); }
 });
 
 // ---------- home ----------
 function fmtLeft(){
-  const now = new Date(), t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  const m = Math.max(0, Math.round((t - now) / 60000));
-  return `${Math.floor(m / 60)}h ${m % 60}m`;
+  // next mission at midnight India time
+  const now = new Date(), ist = new Date(now.getTime() + (330 + now.getTimezoneOffset()) * 60000);
+  const mins = (24 * 60) - (ist.getHours() * 60 + ist.getMinutes());
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
 function renderHome(){
-  const r = rankFor(S.xp), n = nextRank(S.xp);
+  if (!ME) return;
+  const P = ME.profile, r = rankFor(P.xp), n = nextRank(P.xp);
+  $('hName').textContent = P.name;
   $('hRank').textContent = r[1];
-  $('hXp').textContent = S.xp.toLocaleString('en-IN');
-  $('hXpBar').style.width = n ? Math.round((S.xp - r[0]) / (n[0] - r[0]) * 100) + '%' : '100%';
-  $('hXpNext').textContent = n ? `${(n[0] - S.xp).toLocaleString('en-IN')} XP to ${n[1]}` : 'Top rank reached. Legend.';
-  const live = S.lastDay === dayNo() || S.lastDay === dayNo() - 1;
-  $('hStreak').textContent = live ? S.streak : 0;
-  $('hAcc').textContent = S.total ? Math.round(S.correct / S.total * 100) + '%' : '–';
-  $('hPlayed').textContent = S.played;
-  $('hDay').textContent = 'DAY ' + dayNo();
-  const done = S.results[dayNo()];
-  if (done) {
-    $('hMissionTitle').textContent = `Mission complete: ${done.caught}/5 bots caught.`;
+  $('hXp').textContent = fmt(P.xp);
+  $('hXpBar').style.width = n ? Math.round((P.xp - r[0]) / (n[0] - r[0]) * 100) + '%' : '100%';
+  $('hXpNext').textContent = n ? `${fmt(n[0] - P.xp)} XP to ${n[1]}` : 'Top rank reached. Legend.';
+  $('hStreak').textContent = P.streak;
+  $('hAcc').textContent = P.total ? Math.round(P.correct / P.total * 100) + '%' : '–';
+  $('hPlayed').textContent = P.played;
+  $('hDay').textContent = 'DAY ' + ME.day;
+  if (ME.today) {
+    $('hMissionTitle').textContent = `Mission complete: ${ME.today.caught}/5 bots caught.`;
     $('hMissionSub').textContent = `Next mission in ${fmtLeft()}. Keep your streak alive.`;
     $('startBtn').textContent = "VIEW TODAY'S RESULT";
+  } else if (ME.answered_today > 0) {
+    $('hMissionTitle').textContent = `Mission in progress: round ${Math.min(ME.answered_today + 1, 5)} of 5.`;
+    $('hMissionSub').textContent = 'Your answers are saved. The clock keeps running on an open round.';
+    $('startBtn').textContent = 'RESUME MISSION';
   } else {
     $('hMissionTitle').textContent = '5 rounds. 5 bots hiding in plain sight.';
     $('hMissionSub').textContent = 'Same rounds for every player today.';
     $('startBtn').textContent = 'START MISSION';
   }
-  const d0 = dayNo(), names = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  // last 7 days (desktop panel)
+  const names = ['SUN','MON','TUE','WED','THU','FRI','SAT'], hist = ME.history || {};
   $('hWeek').innerHTML = [...Array(7)].map((_, i) => {
-    const d = d0 - 6 + i, r = S.results[d], dt = new Date(today().getTime() - (6 - i) * 864e5);
-    const h = r ? Math.max(6, r.caught / 5 * 100) : 0;
-    return `<div class="wb${d === d0 ? ' now' : ''}"><span class="v">${r ? r.caught : ''}</span><div class="col"><i style="height:${h}%"></i></div><small>${d === d0 ? 'TODAY' : names[dt.getDay()].toUpperCase()}</small></div>`;
+    const d = ME.day - 6 + i, c = hist[d], dt = new Date(Date.now() - (6 - i) * 864e5);
+    const h = c != null ? Math.max(6, c / 5 * 100) : 0;
+    return `<div class="wb${i === 6 ? ' now' : ''}"><span class="v">${c != null ? c : ''}</span><div class="col"><i style="height:${h}%"></i></div><small>${i === 6 ? 'TODAY' : names[dt.getDay()]}</small></div>`;
   }).join('');
-  $('hBest').textContent = 'BEST: ' + (S.best ? S.best.toLocaleString('en-IN') + ' PTS' : '–');
-  $('muteBtn').innerHTML = S.muted
+  $('hBest').textContent = 'BEST: ' + (P.best ? fmt(P.best) + ' PTS' : '–');
+  $('muteBtn').innerHTML = L.muted
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 8a5 5 0 0 1 0 8M19.5 5.5a9 9 0 0 1 0 13"/></svg>';
 }
-$('muteBtn').addEventListener('click', () => { S.muted = !S.muted; save(); renderHome(); if (!S.muted) sfx.lock(); });
-$('startBtn').addEventListener('click', () => {
-  const done = S.results[dayNo()];
-  if (done) showResults(done, true); else startMission('daily');
+$('muteBtn').addEventListener('click', () => { L.muted = !L.muted; saveL(); renderHome(); if (!L.muted) sfx.lock(); });
+$('startBtn').addEventListener('click', async () => {
+  if (ME && ME.today) { await finishMission(true); return; }
+  startMission('daily');
 });
 $('practiceBtn').addEventListener('click', () => startMission('practice'));
 $('foolBtn').addEventListener('click', () => show('fool'));
 $('howBtn').addEventListener('click', () => show('how'));
+$('lbBtn').addEventListener('click', () => show('lb'));
+
+// name
+$('nameBtn').addEventListener('click', () => { $('nameIn').value = ME.profile.name; $('nameMsg').textContent = ''; $('nameDlg').hidden = false; $('nameIn').focus(); });
+$('nameNo').addEventListener('click', () => $('nameDlg').hidden = true);
+$('nameForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try { ME.profile = await rpc('set_name', { p_name: $('nameIn').value }); $('nameDlg').hidden = true; renderHome(); sfx.lock(); }
+  catch (err) { $('nameMsg').textContent = err.message.replace(/^.*?: /, ''); }
+});
 
 // ---------- mission ----------
-let M = null; // current mission
-function buildRounds(mode){
-  const N = ROUNDS.length, d = dayNo();
-  let idx;
-  if (mode === 'daily') idx = [...Array(ROUNDS_PER_MISSION)].map((_, i) => ((d - 1) * ROUNDS_PER_MISSION + i) % N);
-  else idx = shuffle([...Array(N).keys()], rng(Date.now())).slice(0, ROUNDS_PER_MISSION);
-  return idx.map((ri, k) => {
-    const R = ROUNDS[ri], r = rng(mode === 'daily' ? d * 1000 + k : Date.now() + k);
-    return { topic: R.t, msgs: shuffle([...R.h.map(t => ({ t, c:'h' })), { t: R.a, c:'a' }], r) };
-  });
-}
-function startMission(mode){
-  M = { mode, rounds: buildRounds(mode), i: 0, score: 0, combo: 0, picks: [], hintLeft: mode === 'daily' ? 1 : 0 };
-  $('rMode').innerHTML = mode === 'daily' ? '<i></i>DAY ' + dayNo() : '<i></i>PRACTICE';
+let M = null, R = null, timer = null, tStart = 0, picked = -1, revealed = false, busy = false;
+async function startMission(mode){
+  M = { mode, i: mode === 'daily' ? Math.min(ME.answered_today || 0, 4) : 0, score: 0, combo: 0, picks: [], scanUsed: false, xp: 0 };
+  if (mode === 'daily' && (ME.answered_today || 0) >= 5) { await finishMission(false); return; }
+  if (mode === 'daily') { try { M.scanUsed = await rpc('scan_used_today'); } catch(e){} }
+  $('rMode').innerHTML = mode === 'daily' ? '<i></i>DAY ' + ME.day : '<i></i>PRACTICE';
+  // rounds already answered earlier today show as pips
+  if (mode === 'daily') for (let k = 0; k < M.i; k++) M.picks.push({ ok: null });
   show('round'); startRound();
 }
-let timer = null, tStart = 0, picked = -1, revealed = false;
-function startRound(){
-  const R = M.rounds[M.i];
-  picked = -1; revealed = false;
-  if (M.mode === 'practice') M.hintLeft = 1;
+async function startRound(){
+  picked = -1; revealed = false; busy = true;
+  $('sigs').innerHTML = '<p class="muted center" style="grid-column:1/-1">Intercepting signals…</p>';
+  $('fireBtn').disabled = true; $('fireBtn').classList.remove('next'); $('fireLbl').textContent = 'STAND BY';
+  $('hintBtn').disabled = true;
+  renderPips();
+  try {
+    if (M.mode === 'daily') {
+      R = await rpc('start_round', { p_idx: M.i });
+      tStart = performance.now() - (R.elapsed || 0) * 1000;
+    } else {
+      R = await rpc('practice_round');
+      tStart = performance.now();
+    }
+  } catch (e) {
+    busy = false;
+    $('sigs').innerHTML = `<div class="panel chamf" style="grid-column:1/-1"><p class="lead">${esc(e.message.replace(/^.*?: /, ''))}</p><button class="btn ghost" id="backHome" style="margin-top:12px">BACK TO BASE</button></div>`;
+    $('backHome').onclick = () => { refreshMe().then(() => show('home')); };
+    return;
+  }
+  busy = false;
   $('rTopic').textContent = R.topic;
   $('rRound').textContent = `${M.i + 1}/${ROUNDS_PER_MISSION}`;
-  $('rScore').textContent = M.score.toLocaleString('en-IN');
-  $('rCombo').textContent = '×' + +mult().toFixed(2);
+  $('rScore').textContent = fmt(M.score);
+  $('rCombo').textContent = '×' + mult();
   $('sigs').innerHTML = R.msgs.map((m, k) => `
-    <button class="sig" data-k="${k}">
+    <button class="sig" data-k="${k}" data-id="${m.id}">
       <span class="id">SIG-0${k + 1}<span class="wave">${[...Array(7)].map((_, j) => `<i style="animation-delay:${-((j * 137 + k * 71) % 900)}ms"></i>`).join('')}</span></span>
-      <span><p>${esc(m.t)}</p><span class="tag" hidden></span></span>
+      <span><p>${esc(m.body)}</p><span class="tag" hidden></span></span>
       <span class="ret"><i></i><i></i><i></i><i></i></span>
     </button>`).join('');
-  $('fireBtn').disabled = true; $('fireBtn').classList.remove('next'); $('fireLbl').textContent = 'SELECT A TARGET';
-  $('hintBtn').disabled = M.hintLeft < 1; $('hintLbl').textContent = M.hintLeft ? 'SCAN ×' + M.hintLeft : 'SCAN';
-  renderPips();
-  tStart = performance.now();
+  $('fireLbl').textContent = 'SELECT A TARGET';
+  const scanLeft = M.mode === 'practice' ? 1 : (M.scanUsed ? 0 : 1);
+  $('hintBtn').disabled = !scanLeft; $('hintLbl').textContent = scanLeft ? 'SCAN ×1' : 'SCAN';
   clearInterval(timer);
   let lastSec = ROUND_SECS;
   timer = setInterval(() => {
@@ -180,52 +229,78 @@ function startRound(){
     if (left <= 0) reveal(true);
   }, 100);
 }
-const mult = () => 1 + Math.min(M.combo, 4) * .25;
+const mult = () => +(1 + Math.min(M.combo, 4) * .25).toFixed(2);
 function renderPips(){
-  $('rPips').innerHTML = M.rounds.map((_, k) => `<i class="${k < M.picks.length ? (M.picks[k].ok ? 'w' : 'l') : k === M.i ? 'on' : ''}"></i>`).join('');
+  $('rPips').innerHTML = [...Array(ROUNDS_PER_MISSION)].map((_, k) => {
+    const p = M.picks[k];
+    return `<i class="${p ? (p.ok === null ? 'w' : p.ok ? 'w' : 'l') : k === M.i ? 'on' : ''}"></i>`;
+  }).join('');
 }
 $('sigs').addEventListener('click', e => {
-  const b = e.target.closest('.sig'); if (!b || revealed || b.disabled) return;
+  const b = e.target.closest('.sig'); if (!b || revealed || busy || b.disabled) return;
   document.querySelectorAll('.sig').forEach(x => x.classList.remove('sel'));
   b.classList.add('sel'); picked = +b.dataset.k; sfx.lock(); buzz(10);
   $('fireBtn').disabled = false; $('fireLbl').textContent = 'NEUTRALISE SIG-0' + (picked + 1);
 });
-$('hintBtn').addEventListener('click', () => {
-  if (revealed || M.hintLeft < 1) return;
-  const R = M.rounds[M.i];
-  const opts = R.msgs.map((m, k) => k).filter(k => R.msgs[k].c === 'h' && k !== picked && !$('sigs').children[k].disabled);
-  if (!opts.length) return;
-  const k = opts[Math.floor(Math.random() * opts.length)], el = $('sigs').children[k];
-  el.disabled = true; el.classList.add('scanned');
-  const tag = el.querySelector('.tag'); tag.hidden = false; tag.textContent = 'SCANNED · HUMAN';
-  M.hintLeft--; $('hintBtn').disabled = true; $('hintLbl').textContent = 'SCAN'; sfx.scan();
+$('hintBtn').addEventListener('click', async () => {
+  if (revealed || busy || $('hintBtn').disabled) return;
+  $('hintBtn').disabled = true;
+  try {
+    const r = M.mode === 'daily' ? await rpc('scan_round', { p_idx: M.i }) : await rpc('scan_practice', { p_id: R.id });
+    if (M.mode === 'daily') M.scanUsed = true;
+    const el = [...$('sigs').children].find(x => +x.dataset.id === r.human_id);
+    if (el) {
+      if (el.classList.contains('sel')) { el.classList.remove('sel'); picked = -1; $('fireBtn').disabled = true; $('fireLbl').textContent = 'SELECT A TARGET'; }
+      el.disabled = true; el.classList.add('scanned');
+      const tag = el.querySelector('.tag'); tag.hidden = false; tag.textContent = 'SCANNED · HUMAN';
+    }
+    $('hintLbl').textContent = 'SCAN'; sfx.scan();
+  } catch (e) { toastMsg('SCAN UNAVAILABLE'); }
 });
 $('fireBtn').addEventListener('click', () => {
+  if (busy) return;
   if (!revealed) { if (picked >= 0) reveal(false); return; }
-  if (M.i < ROUNDS_PER_MISSION - 1) { M.i++; startRound(); } else endMission();
+  if (M.i < ROUNDS_PER_MISSION - 1) { M.i++; startRound(); }
+  else if (M.mode === 'daily') finishMission(false);
+  else showPracticeResults();
 });
-function reveal(timeout){
-  if (revealed) return; revealed = true; clearInterval(timer);
-  const R = M.rounds[M.i];
-  const left = Math.max(0, ROUND_SECS - (performance.now() - tStart) / 1000);
-  const ok = !timeout && picked >= 0 && R.msgs[picked].c === 'a';
-  let pts = 0;
-  if (ok) { pts = Math.round((100 + Math.round(left * 5)) * mult()); M.combo++; } else M.combo = 0;
-  M.score += pts;
-  M.picks.push({ ok, pts, topic: R.topic, bot: R.msgs.find(m => m.c === 'a').t, timeout });
-  [...$('sigs').children].forEach((el, k) => {
+async function reveal(timeout){
+  if (revealed || busy) return; revealed = true; busy = true; clearInterval(timer);
+  $('hintBtn').disabled = true;
+  const els = [...$('sigs').children];
+  const msgId = (!timeout && picked >= 0) ? +els[picked].dataset.id : null;
+  $('fireBtn').disabled = true; $('fireLbl').textContent = 'VERIFYING…';
+  let res;
+  try {
+    res = M.mode === 'daily'
+      ? await rpc('submit_pick', { p_idx: M.i, p_message_id: msgId })
+      : await rpc('practice_pick', { p_id: R.id, p_message_id: msgId });
+  } catch (e) {
+    busy = false; revealed = false; $('fireBtn').disabled = picked < 0; $('fireLbl').textContent = 'RETRY';
+    toastMsg('CONNECTION LOST · TAP TO RETRY');
+    return;
+  }
+  busy = false;
+  const ok = !!res.correct, pts = res.pts || 0;
+  if (M.mode === 'daily') { M.combo = res.combo || 0; M.score = res.score; }
+  else { M.combo = ok ? M.combo + 1 : 0; M.score += pts; M.xp += res.xp_gain || 0; }
+  const botText = (R.msgs.find(m => m.id === res.ai_id) || {}).body || '';
+  M.picks[M.i] = { ok, pts, topic: R.topic, bot: botText, timeout: !!res.timed_out, pct: res.caught_pct };
+  els.forEach((el, k) => {
     el.disabled = true; el.classList.remove('sel');
     const tag = el.querySelector('.tag'); tag.hidden = false;
-    if (R.msgs[k].c === 'a') { el.classList.add('bot'); tag.textContent = 'SYNTHETIC · AI'; }
-    else { el.classList.remove('scanned'); el.classList.add('human'); tag.textContent = 'HUMAN'; if (k === picked) { el.classList.add('wrong'); tag.textContent = 'HUMAN · YOU HIT THIS'; } }
+    if (+el.dataset.id === res.ai_id) { el.classList.add('bot'); tag.textContent = 'SYNTHETIC · AI'; }
+    else { el.classList.remove('scanned'); el.classList.add('human'); tag.textContent = 'HUMAN'; if (k === picked && !timeout) { el.classList.add('wrong'); tag.textContent = 'HUMAN · YOU HIT THIS'; } }
   });
+  const crowd = M.mode === 'daily' && res.caught_pct != null && res.players > 1 ? ` · ${res.caught_pct}% CAUGHT IT` : '';
   const to = $('toast');
   to.className = 'toast ' + (ok ? 'win' : 'lose');
-  to.innerHTML = ok ? `TARGET DOWN<small>+${pts} · COMBO ×${+mult().toFixed(2)}</small>` : timeout ? `TIME'S UP<small>THE BOT SLIPPED AWAY</small>` : `WRONG TARGET<small>YOU HIT A HUMAN · COMBO LOST</small>`;
+  to.innerHTML = ok ? `TARGET DOWN<small>+${pts}${M.mode === 'daily' ? ' · COMBO ×' + mult() : ''}${crowd}</small>`
+    : res.timed_out ? `TIME'S UP<small>THE BOT SLIPPED AWAY${crowd}</small>` : `WRONG TARGET<small>YOU HIT A HUMAN${crowd}</small>`;
   void to.offsetWidth; to.classList.add('go');
   if (ok) { sfx.win(); buzz([20, 40, 20]); } else { sfx.lose(); buzz(80); }
-  $('rScore').textContent = M.score.toLocaleString('en-IN');
-  $('rCombo').textContent = '×' + +mult().toFixed(2);
+  $('rScore').textContent = fmt(M.score);
+  $('rCombo').textContent = '×' + mult();
   renderPips();
   $('fireBtn').disabled = false; $('fireBtn').classList.add('next');
   $('fireLbl').textContent = M.i < ROUNDS_PER_MISSION - 1 ? 'NEXT ROUND ▸' : 'SEE RESULTS ▸';
@@ -233,40 +308,45 @@ function reveal(timeout){
 }
 
 // quit
-$('quitBtn').addEventListener('click', () => { $('quitTxt').textContent = M.mode === 'daily' ? "You can restart today's mission, but this run's progress is lost." : 'Practice progress will be lost.'; $('quitDlg').hidden = false; });
+$('quitBtn').addEventListener('click', () => {
+  $('quitTxt').textContent = M.mode === 'daily' ? 'Your answers so far are saved. If a round is open, its clock keeps running.' : 'Practice progress will be lost.';
+  $('quitDlg').hidden = false;
+});
 $('quitNo').addEventListener('click', () => $('quitDlg').hidden = true);
-$('quitYes').addEventListener('click', () => { clearInterval(timer); $('quitDlg').hidden = true; M = null; show('home'); });
+$('quitYes').addEventListener('click', async () => { clearInterval(timer); $('quitDlg').hidden = true; M = null; await refreshMe(); show('home'); });
 
 // ---------- results ----------
-function endMission(){
-  const caught = M.picks.filter(p => p.ok).length;
-  const before = rankFor(S.xp)[1];
-  const xp = M.mode === 'daily' ? M.score : Math.round(M.score / 2);
-  S.xp += xp; S.correct += caught; S.total += ROUNDS_PER_MISSION;
-  const d = dayNo();
-  if (M.mode === 'daily') {
-    S.played++;
-    if (S.lastDay !== d) { S.streak = S.lastDay === d - 1 ? S.streak + 1 : 1; S.lastDay = d; }
-    S.best = Math.max(S.best, M.score);
-  }
-  const res = { day: d, mode: M.mode, caught, score: M.score, xp, picks: M.picks, rankBefore: before, rankAfter: rankFor(S.xp)[1] };
-  if (M.mode === 'daily') S.results[d] = res;
-  save();
-  showResults(res, false);
-}
 let lastRes = null;
-function showResults(res, replay){
+async function finishMission(fromHome){
+  let r;
+  try { r = await rpc('finish_mission'); } catch (e) { toastMsg('COULD NOT LOAD RESULTS'); return; }
+  const before = ME ? rankFor(ME.profile.xp)[1] : 'ROOKIE';
+  ME.profile = r.profile; ME.today = { caught: r.caught, score: r.score }; ME.answered_today = 5;
+  ME.history = Object.assign({}, ME.history, { [r.day]: r.caught });
+  const res = {
+    mode: 'daily', day: r.day, caught: r.caught, score: r.score, xp: r.xp_gain, rank: r.rank, players: r.players,
+    picks: (r.rounds || []).map(x => ({ ok: !!x.correct, pts: x.pts, topic: x.topic, bot: x.bot, timeout: !!x.timed_out, pct: x.caught_pct })),
+    rankUp: r.fresh && rankFor(r.profile.xp)[1] !== before ? rankFor(r.profile.xp)[1] : null
+  };
+  showResults(res);
+}
+function showPracticeResults(){
+  const caught = M.picks.filter(p => p && p.ok).length;
+  ME.profile.xp += M.xp;
+  showResults({ mode: 'practice', caught, score: M.score, xp: M.xp, picks: M.picks, rank: null });
+}
+function showResults(res){
   lastRes = res;
   show('results');
-  $('resKicker').textContent = (res.mode === 'daily' ? 'MISSION COMPLETE · DAY ' + res.day : 'PRACTICE COMPLETE');
+  $('resKicker').textContent = res.mode === 'daily' ? 'MISSION COMPLETE · DAY ' + res.day : 'PRACTICE COMPLETE';
   $('resCaught').textContent = res.caught;
   $('resLine').textContent = ['bots caught. They got you today.','bot caught. Tomorrow, revenge.','bots caught. Not bad, rookie.','bots caught. Sharp eyes.','bots caught. Nearly flawless.','bots caught. Perfect hunt.'][res.caught];
-  $('resScore').textContent = res.score.toLocaleString('en-IN');
-  $('resXp').textContent = '+' + res.xp.toLocaleString('en-IN');
-  $('resRank').textContent = rankFor(S.xp)[1];
-  const up = !replay && res.rankAfter !== res.rankBefore;
-  $('rankUp').hidden = !up; if (up) { $('rankUp').textContent = 'RANK UP · ' + res.rankAfter; sfx.win(); }
-  $('recap').innerHTML = res.picks.map(p => `<div class="rc"><span class="mk ${p.ok ? 'w' : 'l'}">${p.ok ? '✓' : '✗'}</span><div><b>${esc(p.topic)} · ${p.ok ? '+' + p.pts : p.timeout ? 'timed out' : 'missed'}</b><p>The bot: “${esc(p.bot)}”</p></div></div>`).join('');
+  $('resScore').textContent = fmt(res.score);
+  $('resXp').textContent = '+' + fmt(res.xp);
+  $('resRank').textContent = rankFor(ME.profile.xp)[1];
+  $('rankUp').hidden = !res.rankUp; if (res.rankUp) { $('rankUp').textContent = 'RANK UP · ' + res.rankUp; sfx.win(); }
+  $('resRankLine').textContent = res.rank ? `#${fmt(res.rank)} of ${fmt(res.players)} agents today` : 'Practice XP counts at half.';
+  $('recap').innerHTML = res.picks.map(p => `<div class="rc"><span class="mk ${p.ok ? 'w' : 'l'}">${p.ok ? '✓' : '✗'}</span><div><b>${esc(p.topic)} · ${p.ok ? '+' + p.pts : p.timeout ? 'timed out' : 'missed'}${p.pct != null ? ' · ' + p.pct + '% caught it' : ''}</b><p>The bot: “${esc(p.bot)}”</p></div></div>`).join('');
   $('nextIn').textContent = res.mode === 'daily' ? `Next mission in ${fmtLeft()}.` : '';
   $('shareNote').textContent = '';
   drawShare(res);
@@ -274,7 +354,7 @@ function showResults(res, replay){
 $('homeBtn').addEventListener('click', () => show('home'));
 function shareText(res){
   const grid = res.picks.map(p => p.ok ? '🟦' : '🟥').join('');
-  return `Botcha ${res.mode === 'daily' ? '#' + res.day : 'practice'} 🎯 ${res.caught}/5 bots caught\n${grid}\n${res.score.toLocaleString('en-IN')} pts · ${rankFor(S.xp)[1]}\nCan you spot the bot? ${SITE}`;
+  return `Botcha ${res.mode === 'daily' ? '#' + res.day : 'practice'} 🎯 ${res.caught}/5 bots caught\n${grid}\n${fmt(res.score)} pts${res.rank ? ' · #' + res.rank + ' today' : ''}\nCan you spot the bot? ${SITE}`;
 }
 $('copyBtn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(shareText(lastRes)); $('shareNote').textContent = 'Copied. Paste it in your group chat.'; }
@@ -296,11 +376,11 @@ $('shareBtn').addEventListener('click', async () => {
 });
 
 // share card (1080 × 1350)
-const P = s => new Path2D(s);
+const P2 = s => new Path2D(s);
 function drawMark(x, s, ox, oy){
   x.save(); x.translate(ox, oy); x.scale(s / 200, s / 200);
   x.strokeStyle = '#3df5ff'; x.lineWidth = 10; x.lineCap = 'square';
-  ['M18 58V18H58','M142 18H182V58','M182 142V182H142','M58 182H18V142'].forEach(d => x.stroke(P(d)));
+  ['M18 58V18H58','M142 18H182V58','M182 142V182H142','M58 182H18V142'].forEach(d => x.stroke(P2(d)));
   x.lineCap = 'round'; x.lineWidth = 6; x.beginPath(); x.moveTo(100, 62); x.lineTo(100, 44); x.stroke();
   x.fillStyle = '#ff2e88'; x.beginPath(); x.arc(100, 38, 8, 0, 7); x.fill();
   x.fillStyle = '#0f2633'; x.beginPath(); x.roundRect(52, 62, 96, 84, 24); x.fill(); x.stroke();
@@ -328,20 +408,17 @@ function drawShare(res){
     for (let i = 0; i < H; i += 6) { x.beginPath(); x.moveTo(0, i); x.lineTo(W, i); x.stroke(); }
     x.strokeStyle = '#3df5ff'; x.lineWidth = 8; x.lineCap = 'square';
     [[60,140,60,60,140,60],[W-140,60,W-60,60,W-60,140],[W-60,H-140,W-60,H-60,W-140,H-60],[140,H-60,60,H-60,60,H-140]].forEach(p => { x.beginPath(); x.moveTo(p[0],p[1]); x.lineTo(p[2],p[3]); x.lineTo(p[4],p[5]); x.stroke(); });
-    // logo
     drawMark(x, 150, W / 2 - 75, 120);
     x.font = `700 110px ${F}`; x.fillStyle = '#e6fbff'; x.textBaseline = 'alphabetic';
     const wB = x.measureText('B').width, wT = x.measureText('TCHA').width, ret = 86, gap = 6;
     const total = wB + gap + ret + gap + wT, sx = (W - total) / 2, by = 400;
     x.fillText('B', sx, by); drawReticle(x, ret, sx + wB + gap, by - 82); x.fillText('TCHA', sx + wB + gap + ret + gap, by);
-    // headline
     x.textAlign = 'center';
     x.font = `600 30px ${F}`; x.fillStyle = '#ffc24d';
     x.fillText(res.mode === 'daily' ? `DAY ${res.day} · DAILY MISSION` : 'PRACTICE RUN', W / 2, 480);
     x.font = `700 260px ${F}`; x.fillStyle = '#3df5ff'; x.shadowColor = 'rgba(61,245,255,.55)'; x.shadowBlur = 40;
     x.fillText(`${res.caught}/5`, W / 2, 740); x.shadowBlur = 0;
     x.font = `600 40px ${F}`; x.fillStyle = '#e6fbff'; x.fillText('BOTS CAUGHT', W / 2, 810);
-    // blocks
     const bw = 140, bg = 24, bx = (W - (5 * bw + 4 * bg)) / 2, byy = 870;
     res.picks.forEach((p, i) => {
       const X = bx + i * (bw + bg);
@@ -352,7 +429,7 @@ function drawShare(res){
       x.stroke();
     });
     x.font = `600 40px ${F}`; x.fillStyle = '#e6fbff';
-    x.fillText(`${res.score.toLocaleString('en-IN')} PTS  ·  ${rankFor(S.xp)[1]}`, W / 2, 1110);
+    x.fillText(`${fmt(res.score)} PTS${res.rank ? '  ·  #' + fmt(res.rank) + ' TODAY' : '  ·  ' + rankFor(ME.profile.xp)[1]}`, W / 2, 1110);
     x.font = `500 34px 'Manrope', sans-serif`; x.fillStyle = '#8aa3ae';
     x.fillText('Can you spot the bot?', W / 2, 1200);
     x.font = `700 38px ${F}`; x.fillStyle = '#ff2e88'; x.fillText(SITE.toUpperCase(), W / 2, 1252);
@@ -362,27 +439,66 @@ function drawShare(res){
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(paint);
 }
 
+// ---------- leaderboard ----------
+let lbScope = 'today';
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', x === t); });
+  lbScope = t.dataset.scope; loadLb(lbScope);
+}));
+async function loadLb(scope){
+  const list = $('lbList'); list.innerHTML = '<li class="muted">Loading…</li>'; $('lbMe').hidden = true; $('lbNote').textContent = '';
+  let d;
+  try { d = await rpc('leaderboard', { p_scope: scope }); } catch (e) { list.innerHTML = '<li class="muted">Could not load the leaderboard.</li>'; return; }
+  if (scope !== lbScope) return;
+  $('lbNote').textContent = scope === 'today' ? `Day ${d.day} · ${fmt(d.players)} agents finished today's mission` : `${fmt(d.players)} agents ranked by total XP`;
+  list.textContent = '';
+  if (!d.top.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = scope === 'today' ? 'No one has finished today yet. Be the first.' : 'No agents yet.'; list.appendChild(li); }
+  d.top.forEach((row, i) => {
+    const li = document.createElement('li'); li.className = 'lbr' + (row.me ? ' me' : '') + (i < 3 ? ' top' + (i + 1) : '');
+    const n = document.createElement('span'); n.className = 'pos'; n.textContent = i + 1;
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = row.name + (row.me ? ' (you)' : '');
+    const v = document.createElement('span'); v.className = 'val';
+    v.textContent = scope === 'today' ? `${row.caught}/5 · ${fmt(row.score)}` : `${fmt(row.xp)} XP`;
+    li.append(n, nm, v); list.appendChild(li);
+  });
+  if (d.me) { $('lbMe').hidden = false; $('lbMe').textContent = scope === 'today' ? `You: #${fmt(d.me.rank)} with ${fmt(d.me.score)} points` : `You: #${fmt(d.me.rank)} with ${fmt(d.me.xp)} XP`; }
+  else if (scope === 'today') { $('lbMe').hidden = false; $('lbMe').textContent = "Finish today's mission to get on the board."; }
+}
+
 // ---------- fool mode ----------
-$('foolTopic').innerHTML = ROUNDS.map(r => `<option>${esc(r.t)}</option>`).join('') + '<option>Anything else</option>';
+let topicsLoaded = false;
 $('foolText').addEventListener('input', e => $('foolCount').textContent = e.target.value.length);
-$('foolForm').addEventListener('submit', e => {
+$('foolForm').addEventListener('submit', async e => {
   e.preventDefault();
   const text = $('foolText').value.trim();
   if (text.length < 15) { $('foolMsg').textContent = 'Write a bit more, at least 15 characters.'; return; }
   if (!$('foolOk').checked) { $('foolMsg').textContent = 'Please confirm you wrote it and agree to it being shown.'; return; }
-  S.fool.unshift({ t: $('foolTopic').value, text, at: Date.now() }); save();
-  $('foolText').value = ''; $('foolCount').textContent = '0'; $('foolOk').checked = false;
-  $('foolMsg').textContent = 'Saved. It goes to review before other players see it.';
-  sfx.lock(); renderFool();
+  try {
+    await rpc('submit_fool', { p_topic: $('foolTopic').value, p_body: text });
+    $('foolText').value = ''; $('foolCount').textContent = '0'; $('foolOk').checked = false;
+    $('foolMsg').textContent = 'Sent. It goes to review before other players see it.';
+    sfx.lock(); renderFool();
+  } catch (err) { $('foolMsg').textContent = err.message.replace(/^.*?: /, ''); }
 });
-function renderFool(){
+async function renderFool(){
+  if (!topicsLoaded) {
+    try {
+      const t = await rpc('round_topics');
+      const sel = $('foolTopic'); sel.textContent = '';
+      [...t, 'Anything else'].forEach(x => { const o = document.createElement('option'); o.textContent = x; sel.appendChild(o); });
+      topicsLoaded = true;
+    } catch(e){}
+  }
   const list = $('foolList'); list.textContent = '';
-  if (!S.fool.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Nothing yet. Your first message could fool thousands.'; list.appendChild(p); return; }
-  S.fool.forEach(f => {
+  let subs = [];
+  try { subs = await rpc('my_submissions'); } catch(e){}
+  if (!subs.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Nothing yet. Your first message could fool thousands.'; list.appendChild(p); return; }
+  const label = { pending: 'waiting for review', approved: 'approved, in the game', rejected: 'not approved' };
+  subs.forEach(f => {
     const d = document.createElement('div'); d.className = 'rc';
-    const mk = document.createElement('span'); mk.className = 'mk w'; mk.textContent = '•';
+    const mk = document.createElement('span'); mk.className = 'mk ' + (f.status === 'rejected' ? 'l' : 'w'); mk.textContent = f.status === 'approved' ? '✓' : f.status === 'rejected' ? '✗' : '•';
     const body = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p');
-    b.textContent = f.t + ' · waiting for review'; p.textContent = f.text;
+    b.textContent = f.topic + ' · ' + (label[f.status] || f.status); p.textContent = f.body;
     body.append(b, p); d.append(mk, body); list.appendChild(d);
   });
 }
@@ -402,9 +518,9 @@ function renderFool(){
       const a = (t / 1400) % (Math.PI * 2);
       if (x.createConicGradient) { const g = x.createConicGradient(a - .9, c, c); g.addColorStop(0, 'rgba(61,245,255,0)'); g.addColorStop(.14, 'rgba(61,245,255,.33)'); g.addColorStop(.1401, 'rgba(61,245,255,0)'); x.fillStyle = g; x.beginPath(); x.arc(c, c, 52, 0, 7); x.fill(); }
       x.strokeStyle = '#3df5ff'; x.beginPath(); x.moveTo(c, c); x.lineTo(c + Math.cos(a) * 52, c + Math.sin(a) * 52); x.stroke();
-      const R = M && M.rounds[M.i];
+      const els = [...$('sigs').children];
       blips.forEach(([r, an], i) => {
-        const px = c + Math.cos(an) * r * 52, py = c + Math.sin(an) * r * 52, isA = R && R.msgs[i] && R.msgs[i].c === 'a';
+        const px = c + Math.cos(an) * r * 52, py = c + Math.sin(an) * r * 52, isA = els[i] && els[i].classList.contains('bot');
         const col = revealed ? (isA ? '#ff2e88' : '#3df5ff') : (i === picked ? '#ff2e88' : '#a5fbff');
         const pulse = 1 + .35 * Math.sin(t / 220 + i);
         x.fillStyle = col; x.shadowColor = col; x.shadowBlur = 8; x.beginPath(); x.arc(px, py, (i === picked || (revealed && isA) ? 3.6 : 2.6) * pulse, 0, 7); x.fill(); x.shadowBlur = 0;
@@ -419,13 +535,12 @@ function renderFool(){
 // ---------- keyboard (desktop) ----------
 document.addEventListener('keydown', e => {
   if ($('s-round').hidden || !$('quitDlg').hidden) return;
-  if (['1','2','3','4'].includes(e.key) && !revealed) { const b = $('sigs').children[+e.key - 1]; if (b && !b.disabled) b.click(); }
+  if (['1','2','3','4'].includes(e.key) && !revealed) { const b = $('sigs').children[+e.key - 1]; if (b && !b.disabled && b.classList.contains('sig')) b.click(); }
   if (e.key === 'Enter' && document.activeElement === document.body && !$('fireBtn').disabled) $('fireBtn').click();
 });
 
 // ---------- PWA ----------
 if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch(e){} }
 
-// ---------- boot ----------
-show(S.introSeen ? 'home' : 'intro');
+connect();
 })();

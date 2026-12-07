@@ -19,6 +19,15 @@
 <div class="scanlines" aria-hidden="true"></div>
 <main class="app" id="app">
 
+  <!-- LOADING / CONNECTION ERROR -->
+  <section class="screen" id="s-load">
+    <div class="load-box">
+      <div class="logo-big" data-logo></div>
+      <p class="lead center" id="loadMsg">Connecting to HQ…</p>
+      <button class="btn primary" id="retryBtn" hidden>TRY AGAIN</button>
+    </div>
+  </section>
+
   <!-- INTRO (first visit) -->
   <section class="screen" id="s-intro" hidden>
     <div class="intro-slides" id="introSlides">
@@ -54,6 +63,7 @@
     </header>
     <div class="home-right">
     <div class="panel agent chamf">
+      <button class="namebtn" id="nameBtn" aria-label="Change your agent name"><span id="hName">Agent</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg></button>
       <div class="agent-top"><div><small>AGENT RANK</small><b id="hRank">ROOKIE</b></div><div class="right"><small>XP</small><b id="hXp">0</b></div></div>
       <div class="xpbar"><i id="hXpBar"></i></div>
       <div class="xpnext" id="hXpNext"></div>
@@ -80,6 +90,7 @@
       <button class="btn ghost" id="practiceBtn">PRACTICE</button>
       <button class="btn ghost" id="foolBtn">FOOL MODE</button>
     </div>
+    <button class="btn ghost" id="lbBtn">LEADERBOARD</button>
     <button class="link" id="howBtn">How to play</button>
     </div>
   </section>
@@ -128,6 +139,7 @@
       <div class="panel chamf"><small>RANK</small><b id="resRank">ROOKIE</b></div>
     </div>
     <div class="rankup" id="rankUp" hidden></div>
+    <p class="lead" id="resRankLine"></p>
     </div>
     <div class="res-right">
     <div class="share-wrap">
@@ -178,21 +190,46 @@
       <li><b>Scan</b> once per mission to clear one signal that is definitely human.</li>
       <li><b>Hit a human or run out of time</b> and your combo resets.</li>
       <li><b>One mission a day.</b> Play daily to grow your day streak, and earn XP to rank up from Rookie to Ghost.</li>
-      <li><b>Practice</b> anytime for extra rounds; practice XP counts at half.</li>
+      <li><b>Practice</b> anytime with rounds from past missions; practice XP counts at half (up to 1,500 XP a day).</li>
       <li><b>AI tells to watch for:</b> too polished, too positive, neat lists of three, words like "vibrant", "testament", "journey", and an emoji at the end. But the smart bots hide those.</li>
     </ol>
   </section>
+
+  <!-- LEADERBOARD -->
+  <section class="screen" id="s-lb" hidden>
+    <header class="topbar"><button class="icon-btn" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl">LEADERBOARD</b><span></span></header>
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-scope="today" role="tab" aria-selected="true">TODAY</button>
+      <button class="tab" data-scope="all" role="tab" aria-selected="false">ALL TIME</button>
+    </div>
+    <p class="muted" id="lbNote"></p>
+    <ol class="lb" id="lbList"></ol>
+    <div class="panel chamf lb-me" id="lbMe"></div>
+  </section>
+
+  <!-- NAME DIALOG -->
+  <div class="dialog" id="nameDlg" hidden>
+    <form class="panel chamf" id="nameForm">
+      <h2 class="h2">Your agent name</h2>
+      <p class="muted">Shown on the leaderboard. 3 to 20 letters or numbers.</p>
+      <label class="sr" for="nameIn">Agent name</label>
+      <input id="nameIn" maxlength="20" autocomplete="nickname" class="txtin">
+      <p class="share-note" id="nameMsg"></p>
+      <div class="row2"><button class="btn ghost" type="button" id="nameNo">CANCEL</button><button class="btn primary" type="submit">SAVE</button></div>
+    </form>
+  </div>
 
   <!-- QUIT DIALOG -->
   <div class="dialog" id="quitDlg" hidden>
     <div class="panel chamf">
       <h2 class="h2">Abort mission?</h2>
-      <p class="muted" id="quitTxt">Your progress in this mission will be lost.</p>
+      <p class="muted" id="quitTxt">Your answers so far are saved.</p>
       <div class="row2"><button class="btn ghost" id="quitNo">KEEP PLAYING</button><button class="btn danger" id="quitYes">ABORT</button></div>
     </div>
   </div>
 </main>
-<script src="js/rounds.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>
