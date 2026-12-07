@@ -98,8 +98,13 @@ async function connect(){
     }
     await loadUser();
     ME = await rpc('get_me');
-    const fromLink = /[?&]acct=1/.test(location.search);
+    const fromLink = /[?&]acct=1/.test(location.search) || /error_code=/.test(location.hash);
+    const hp = new URLSearchParams(location.hash.slice(1));
+    const linkErr = hp.get('error_code') ? (hp.get('error_code') === 'otp_expired'
+      ? 'That link has expired or was already used. Send a new one below and open only the newest email.'
+      : (hp.get('error_description') || 'That link did not work. Try again.')) : '';
     if (fromLink) history.replaceState(null, '', location.pathname);
+    if (linkErr) { pwMode = null; L.introSeen = true; saveL(); show('account'); $('ckMsg').textContent = linkErr; $('suMsg').textContent = linkErr; $('liMsg').textContent = linkErr; return; }
     if (!isGuest() && USER.email && !(USER.user_metadata && USER.user_metadata.has_password) && !pwMode) pwMode = 'set';
     if (pwMode || fromLink) { L.introSeen = true; saveL(); show('account'); return; }
     show(L.introSeen ? 'home' : 'intro');
