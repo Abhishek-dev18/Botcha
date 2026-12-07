@@ -3,7 +3,7 @@
 'use strict';
 
 // ---------- config ----------
-const SITE = 'botcha.app';            // change to your real domain
+const SITE = 'botcha-iota.vercel.app'; // change when you add your own domain
 const LAUNCH = new Date(2026, 11, 1); // Day 1 = 1 Dec 2026 (local time)
 const ROUNDS_PER_MISSION = 5;
 const ROUND_SECS = 20;
