@@ -95,8 +95,9 @@
     </div>
     <div class="row2">
       <button class="btn ghost" id="practiceBtn">PRACTICE</button>
-      <button class="btn ghost" id="foolBtn">FOOL MODE</button>
+      <button class="btn ghost sub" id="foolBtn">FOOL MODE<small>write &amp; earn points</small></button>
     </div>
+    <p class="decoy-line" id="hDecoy" hidden></p>
     <button class="btn ghost" id="lbBtn">LEADERBOARD</button>
     <button class="link" id="howBtn">How to play</button>
     </div>
@@ -124,6 +125,7 @@
     <div class="mbar"><span>4 SIGNALS · 1 SYNTHETIC</span><em id="rTopic"></em></div>
     <div class="kbd panel chamf"><small>CONTROLS</small><p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> lock a target · <kbd>Enter</kbd> fire / next</p><small style="margin-top:12px">FIELD NOTES</small><p>Bots love polish: "vibrant", "testament", "journey", neat lists of three and a closing emoji. Real people complain, exaggerate and skip punctuation.</p></div>
     <div class="sigs" id="sigs"></div>
+    <div class="authors" id="authorsBar" hidden></div>
     <div class="toast" id="toast"></div>
     <div class="ractions">
       <button class="btn scan chamf" id="hintBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span id="hintLbl">SCAN</span></button>
@@ -163,6 +165,11 @@
     <p class="share-note" id="shareNote"></p>
     </div>
     <div class="res-bottom">
+    <div class="panel chamf fool-cta" id="resFool">
+      <small>FOOL THE HUNTERS</small>
+      <p id="resFoolTxt">Think you sound human? Write a message. Every hunter who mistakes it for the bot earns you points.</p>
+      <button class="btn primary" id="resFoolBtn">WRITE A MESSAGE</button>
+    </div>
     <h3 class="h3">The bots you faced</h3>
     <div class="recap" id="recap"></div>
     <button class="btn ghost" id="homeBtn">BACK TO BASE</button>
@@ -174,18 +181,24 @@
   <section class="screen" id="s-fool" hidden>
     <header class="topbar"><button class="icon-btn" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl">FOOL MODE</b><span></span></header>
     <div class="panel chamf">
-      <h2 class="h2">Can you sound like a bot?</h2>
-      <p class="muted">Write a short, real message, the kind you'd actually send. Approved messages go into future rounds as one of the three humans. Every player who wrongly picks yours as the bot earns you XP.</p>
+      <h2 class="h2">Fool the hunters</h2>
+      <p class="muted">Write a short, real message on one of the topics, the kind you'd actually send. Once approved, it goes into a future round as one of the three humans. Every hunter who picks yours as the bot earns you <b>10 fool points</b> (up to 200 per message).</p>
+      <div class="guest-bar chamf" id="foolGuest" hidden>
+        <span><b>Create an account to submit.</b> Your fool points and spot on the Decoys board are tied to your account.</span>
+        <button class="btn primary" id="foolSave">CREATE ACCOUNT</button>
+      </div>
+      <p class="share-note warn" id="foolBanned" hidden>Submissions are turned off for this account because several of your messages were removed.</p>
       <form id="foolForm" class="fool-form">
         <label for="foolTopic">Topic</label>
         <select id="foolTopic"></select>
         <label for="foolText">Your message</label>
-        <textarea id="foolText" maxlength="160" rows="4" placeholder="e.g. landlord said 'minor repair'. it's been 3 months and the tap is now a fountain"></textarea>
-        <div class="count"><span id="foolCount">0</span>/160</div>
-        <label class="check"><input type="checkbox" id="foolOk"> I wrote this myself, and Botcha can show it to other players.</label>
+        <textarea id="foolText" maxlength="160" rows="4" autocomplete="off" spellcheck="true" placeholder="e.g. landlord said 'minor repair'. it's been 3 months and the tap is now a fountain"></textarea>
+        <div class="count"><span class="hint">Type it yourself. Pasting is turned off.</span><span><span id="foolCount">0</span>/160</span></div>
+        <label class="check"><input type="checkbox" id="foolOk"> I wrote this myself (not AI), and Botcha can show it to other players.</label>
         <button class="btn primary" type="submit">SUBMIT MESSAGE</button>
       </form>
       <p class="share-note" id="foolMsg"></p>
+      <p class="muted small-rules">Pasted or AI-written messages get reported by hunters and removed. Three removed messages and submitting is turned off.</p>
     </div>
     <h3 class="h3">Your submissions</h3>
     <div class="recap" id="foolList"></div>
@@ -202,6 +215,7 @@
       <li><b>Hit a human or run out of time</b> and your combo resets.</li>
       <li><b>One mission a day.</b> Play daily to grow your day streak, and earn XP to rank up from Rookie to Ghost.</li>
       <li><b>Practice</b> anytime with rounds from past missions; practice XP counts at half (up to 1,500 XP a day).</li>
+      <li><b>Fool mode:</b> write your own message. Once approved it appears in other players' rounds, and you earn 10 fool points for every hunter who picks it as the bot. Top writers rank on the Decoys leaderboard.</li>
       <li><b>AI tells to watch for:</b> too polished, too positive, neat lists of three, words like "vibrant", "testament", "journey", and an emoji at the end. But the smart bots hide those.</li>
     </ol>
   </section>
@@ -306,9 +320,13 @@
   <!-- LEADERBOARD -->
   <section class="screen" id="s-lb" hidden>
     <header class="topbar"><button class="icon-btn" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl">LEADERBOARD</b><span></span></header>
-    <div class="tabs" role="tablist">
-      <button class="tab on" data-scope="today" role="tab" aria-selected="true">TODAY</button>
-      <button class="tab" data-scope="all" role="tab" aria-selected="false">ALL TIME</button>
+    <div class="kinds" id="lbKind" role="tablist">
+      <button class="kind on" data-kind="hunt" role="tab" aria-selected="true">HUNTERS<small>spot the bot</small></button>
+      <button class="kind" data-kind="decoy" role="tab" aria-selected="false">DECOYS<small>fool the hunters</small></button>
+    </div>
+    <div class="tabs" id="lbTabs" role="tablist">
+      <button class="tab on" data-i="0" role="tab" aria-selected="true">TODAY</button>
+      <button class="tab" data-i="1" role="tab" aria-selected="false">ALL TIME</button>
     </div>
     <p class="muted" id="lbNote"></p>
     <ol class="lb" id="lbList"></ol>
@@ -332,6 +350,15 @@
   </div>
 
   <!-- QUIT DIALOG -->
+  <div class="dialog" id="foolDlg" hidden>
+    <div class="panel chamf">
+      <small class="kick">NEW · FOOL THE HUNTERS</small>
+      <h2 class="h2">Think you sound human?</h2>
+      <p class="muted">Write a message of your own. If it gets approved, it shows up in other players' rounds. Every hunter who mistakes it for the bot earns you points, and the best fool artists top the Decoys leaderboard.</p>
+      <div class="row2"><button class="btn ghost" id="foolDlgNo">LATER</button><button class="btn primary" id="foolDlgYes">WRITE ONE</button></div>
+    </div>
+  </div>
+
   <div class="dialog" id="quitDlg" hidden>
     <div class="panel chamf">
       <h2 class="h2">Abort mission?</h2>

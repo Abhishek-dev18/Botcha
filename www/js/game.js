@@ -69,7 +69,7 @@ function show(name){
   window.scrollTo(0, 0);
   if (name === 'home') renderHome();
   if (name === 'fool') renderFool();
-  if (name === 'lb') loadLb(lbScope);
+  if (name === 'lb') loadLb();
   if (name === 'account') renderAccount();
 }
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => show('home')));
@@ -170,6 +170,9 @@ function renderHome(){
     const h = c != null ? Math.max(6, c / 5 * 100) : 0;
     return `<div class="wb${i === 6 ? ' now' : ''}"><span class="v">${c != null ? c : ''}</span><div class="col"><i style="height:${h}%"></i></div><small>${i === 6 ? 'TODAY' : names[dt.getDay()]}</small></div>`;
   }).join('');
+  const D = P.decoy || {};
+  $('hDecoy').hidden = !(D.live || P.pending);
+  $('hDecoy').textContent = D.live ? `✍ Your messages fooled ${fmt(D.fooled)} hunter${D.fooled === 1 ? '' : 's'} · ${fmt(D.pts)} fool pts` : P.pending ? `✍ ${P.pending} message${P.pending === 1 ? '' : 's'} waiting for review` : '';
   $('hBest').textContent = 'BEST: ' + (P.best ? fmt(P.best) + ' PTS' : '–');
   $('muteBtn').innerHTML = L.muted
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/></svg>'
@@ -182,6 +185,9 @@ $('startBtn').addEventListener('click', async () => {
 });
 $('practiceBtn').addEventListener('click', () => startMission('practice'));
 $('foolBtn').addEventListener('click', () => show('fool'));
+$('resFoolBtn').addEventListener('click', () => show('fool'));
+$('foolDlgNo').addEventListener('click', () => $('foolDlg').hidden = true);
+$('foolDlgYes').addEventListener('click', () => { $('foolDlg').hidden = true; show('fool'); });
 $('howBtn').addEventListener('click', () => show('how'));
 $('lbBtn').addEventListener('click', () => show('lb'));
 
@@ -191,7 +197,7 @@ $('nameBtn').addEventListener('click', () => {
   $('nameIn').value = ME.profile.name; $('nameMsg').textContent = ''; $('nameDlg').hidden = false; $('nameIn').focus();
 });
 $('acctBtn').addEventListener('click', () => show('account'));
-['guestSave','resSave','lbSave'].forEach(id => $(id).addEventListener('click', () => show('account')));
+['guestSave','resSave','lbSave','foolSave'].forEach(id => $(id).addEventListener('click', () => show('account')));
 $('nameNo').addEventListener('click', () => $('nameDlg').hidden = true);
 $('nameForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -215,6 +221,7 @@ async function startRound(){
   $('sigs').innerHTML = '<p class="muted center" style="grid-column:1/-1">Intercepting signals…</p>';
   $('fireBtn').disabled = true; $('fireBtn').classList.remove('next'); $('fireLbl').textContent = 'STAND BY';
   $('hintBtn').disabled = true;
+  $('authorsBar').hidden = true; $('authorsBar').textContent = '';
   renderPips();
   try {
     if (M.mode === 'daily') {
@@ -318,6 +325,7 @@ async function reveal(timeout){
     if (+el.dataset.id === res.ai_id) { el.classList.add('bot'); tag.textContent = 'SYNTHETIC · AI'; }
     else { el.classList.remove('scanned'); el.classList.add('human'); tag.textContent = 'HUMAN'; if (k === picked && !timeout) { el.classList.add('wrong'); tag.textContent = 'HUMAN · YOU HIT THIS'; } }
   });
+  renderAuthors(res.authors || [], els);
   const crowd = M.mode === 'daily' && res.caught_pct != null && res.players > 1 ? ` · ${res.caught_pct}% CAUGHT IT` : '';
   const to = $('toast');
   to.className = 'toast ' + (ok ? 'win' : 'lose');
@@ -331,6 +339,28 @@ async function reveal(timeout){
   $('fireBtn').disabled = false; $('fireBtn').classList.add('next');
   $('fireLbl').textContent = M.i < ROUNDS_PER_MISSION - 1 ? 'NEXT ROUND ▸' : 'SEE RESULTS ▸';
   $('fireBtn').focus({ preventScroll:true });
+}
+
+function renderAuthors(list, els){
+  const bar = $('authorsBar'); bar.textContent = '';
+  list.forEach(a => {
+    const k = els.findIndex(el => +el.dataset.id === a.id); if (k < 0) return;
+    const tag = els[k].querySelector('.tag'); tag.textContent += ' · BY ' + a.name.toUpperCase();
+    const row = document.createElement('div'); row.className = 'au';
+    const t = document.createElement('span'); t.innerHTML = `SIG-0${k + 1} was written by <b></b>`; t.querySelector('b').textContent = a.name;
+    row.appendChild(t);
+    if (a.name !== ME.profile.name) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = 'REPORT: CLEARLY AI';
+      b.onclick = async () => {
+        b.disabled = true;
+        try { const r = await rpc('report_message', { p_message_id: a.id }); b.textContent = r.removed ? 'REMOVED · THANKS' : 'REPORTED · THANKS'; }
+        catch (e) { b.textContent = errText(e).toUpperCase(); }
+      };
+      row.appendChild(b);
+    }
+    bar.appendChild(row);
+  });
+  bar.hidden = !bar.children.length;
 }
 
 // quit
@@ -375,6 +405,11 @@ function showResults(res){
   $('recap').innerHTML = res.picks.map(p => `<div class="rc"><span class="mk ${p.ok ? 'w' : 'l'}">${p.ok ? '✓' : '✗'}</span><div><b>${esc(p.topic)} · ${p.ok ? '+' + p.pts : p.timeout ? 'timed out' : 'missed'}${p.pct != null ? ' · ' + p.pct + '% caught it' : ''}</b><p>The bot: “${esc(p.bot)}”</p></div></div>`).join('');
   $('nextIn').textContent = res.mode === 'daily' ? `Next mission in ${fmtLeft()}.` : '';
   $('resGuest').hidden = !ME.profile.guest;
+  const D = ME.profile.decoy || {};
+  $('resFoolTxt').textContent = D.live
+    ? `Your messages have fooled ${fmt(D.fooled)} hunter${D.fooled === 1 ? '' : 's'} so far (${fmt(D.pts)} fool points). Write another and climb the Decoys board.`
+    : 'Think you sound human? Write a message. Every hunter who mistakes it for the bot earns you points.';
+  if (res.mode === 'daily' && !L.foolPrompt) { L.foolPrompt = true; saveL(); setTimeout(() => { if (!$('s-results').hidden) $('foolDlg').hidden = false; }, 1400); }
   $('shareNote').textContent = '';
   drawShare(res);
 }
@@ -467,31 +502,57 @@ function drawShare(res){
 }
 
 // ---------- leaderboard ----------
-let lbScope = 'today';
-document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
-  document.querySelectorAll('.tab').forEach(x => { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', x === t); });
-  lbScope = t.dataset.scope; loadLb(lbScope);
+let lbKind = 'hunt', lbIdx = 0;
+const LB = { hunt: [['today','TODAY'],['all','ALL TIME']], decoy: [['decoy_week','THIS WEEK'],['decoy_all','ALL TIME']] };
+const lbScope = () => LB[lbKind][lbIdx][0];
+document.querySelectorAll('#lbKind .kind').forEach(t => t.addEventListener('click', () => {
+  lbKind = t.dataset.kind; lbIdx = 0;
+  document.querySelectorAll('#lbKind .kind').forEach(x => { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', x === t); });
+  loadLb();
 }));
-async function loadLb(scope){
+document.querySelectorAll('#lbTabs .tab').forEach(t => t.addEventListener('click', () => { lbIdx = +t.dataset.i; loadLb(); }));
+async function loadLb(){
+  const scope = lbScope();
+  document.querySelectorAll('#lbTabs .tab').forEach((x, i) => { x.textContent = LB[lbKind][i][1]; x.classList.toggle('on', i === lbIdx); x.setAttribute('aria-selected', i === lbIdx); });
   const list = $('lbList'); list.innerHTML = '<li class="muted">Loading…</li>'; $('lbMe').hidden = true; $('lbNote').textContent = '';
   let d;
   try { d = await rpc('leaderboard', { p_scope: scope }); } catch (e) { list.innerHTML = '<li class="muted">Could not load the leaderboard.</li>'; return; }
-  if (scope !== lbScope) return;
-  $('lbNote').textContent = scope === 'today' ? `Day ${d.day} · ${fmt(d.players)} agents finished today's mission` : `${fmt(d.players)} agents ranked by total XP`;
+  if (scope !== lbScope()) return;
+  const decoy = lbKind === 'decoy';
+  $('lbNote').textContent = scope === 'today' ? `Day ${d.day} · ${fmt(d.players)} agents finished today's mission`
+    : scope === 'all' ? `${fmt(d.players)} agents ranked by total XP`
+    : scope === 'decoy_week' ? 'Fool points from the last 7 days. +10 for every hunter who picked your message as the bot.'
+    : 'Ranked by fool rate: the share of hunters fooled, counting messages seen by 20+ players. Then by points.';
   list.textContent = '';
-  if (!d.top.length) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = scope === 'today' ? 'No one has finished today yet. Be the first.' : 'No agents yet.'; list.appendChild(li); }
+  if (!d.top.length) {
+    const li = document.createElement('li'); li.className = 'muted';
+    li.textContent = scope === 'today' ? 'No one has finished today yet. Be the first.' : decoy ? 'No decoys yet. Write a message in Fool mode and be the first.' : 'No agents yet.';
+    list.appendChild(li);
+  }
   d.top.forEach((row, i) => {
     const li = document.createElement('li'); li.className = 'lbr' + (row.me ? ' me' : '') + (i < 3 ? ' top' + (i + 1) : '');
     const n = document.createElement('span'); n.className = 'pos'; n.textContent = i + 1;
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = row.name + (row.me ? ' (you)' : '');
     if (row.guest) { const g = document.createElement('em'); g.className = 'gtag'; g.textContent = 'GUEST'; nm.appendChild(g); }
     const v = document.createElement('span'); v.className = 'val';
-    v.textContent = scope === 'today' ? `${row.caught}/5 · ${fmt(row.score)}` : `${fmt(row.xp)} XP`;
+    if (scope === 'today') v.textContent = `${row.caught}/5 · ${fmt(row.score)}`;
+    else if (scope === 'all') v.textContent = `${fmt(row.xp)} XP`;
+    else {
+      v.textContent = scope === 'decoy_all' && row.rate != null ? `${row.rate}% fooled` : `${fmt(row.pts)} pts`;
+      const sm = document.createElement('small');
+      sm.textContent = scope === 'decoy_all' && row.rate != null ? `${fmt(row.pts)} pts · ${fmt(row.fooled)} hunters` : `${fmt(row.fooled)} hunters fooled`;
+      v.appendChild(sm);
+    }
     li.append(n, nm, v); list.appendChild(li);
   });
-  $('lbGuest').hidden = !ME.profile.guest;
-  if (d.me) { $('lbMe').hidden = false; $('lbMe').textContent = scope === 'today' ? `You: #${fmt(d.me.rank)} with ${fmt(d.me.score)} points` : `You: #${fmt(d.me.rank)} with ${fmt(d.me.xp)} XP`; }
-  else if (scope === 'today') { $('lbMe').hidden = false; $('lbMe').textContent = "Finish today's mission to get on the board."; }
+  $('lbGuest').hidden = !ME.profile.guest || decoy;
+  if (d.me) {
+    $('lbMe').hidden = false;
+    $('lbMe').textContent = scope === 'today' ? `You: #${fmt(d.me.rank)} with ${fmt(d.me.score)} points`
+      : scope === 'all' ? `You: #${fmt(d.me.rank)} with ${fmt(d.me.xp)} XP`
+      : `You: #${fmt(d.me.rank)} with ${fmt(d.me.pts)} fool points` + (d.me.rate != null && scope === 'decoy_all' ? ` · ${d.me.rate}% fooled` : '');
+  } else if (scope === 'today') { $('lbMe').hidden = false; $('lbMe').textContent = "Finish today's mission to get on the board."; }
+  else if (decoy) { $('lbMe').hidden = false; $('lbMe').textContent = 'Get a message approved in Fool mode to join this board.'; }
 }
 
 // ---------- account ----------
@@ -599,38 +660,60 @@ $('delForm').addEventListener('submit', async e => {
 
 // ---------- fool mode ----------
 let topicsLoaded = false;
-$('foolText').addEventListener('input', e => $('foolCount').textContent = e.target.value.length);
+// typing-only: track how the message was written so pasted text can be spotted
+const T = { start: 0, keys: 0, back: 0, pastes: 0 };
+const resetT = () => { T.start = 0; T.keys = 0; T.back = 0; T.pastes = 0; };
+const ft = $('foolText');
+ft.addEventListener('beforeinput', e => {
+  const it = e.inputType || '';
+  if (it.startsWith('insertFromPaste') || it.startsWith('insertFromDrop') || it === 'insertReplacementText' && (e.data || '').length > 12) {
+    e.preventDefault(); T.pastes++; $('foolMsg').textContent = 'Pasting is off. Type your message yourself.'; return;
+  }
+  if (!T.start) T.start = performance.now();
+  if (it.startsWith('delete')) T.back++; else { const n = (e.data || '').length; T.keys += n > 15 ? 1 : Math.max(1, n); }  // swipe words count, big inserts don't
+});
+['paste','drop'].forEach(ev => ft.addEventListener(ev, e => { e.preventDefault(); T.pastes++; $('foolMsg').textContent = 'Pasting is off. Type your message yourself.'; }));
+ft.addEventListener('input', e => { $('foolCount').textContent = e.target.value.length; if (!e.target.value) resetT(); });
 $('foolForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const text = $('foolText').value.trim();
+  const text = ft.value.trim();
   if (text.length < 15) { $('foolMsg').textContent = 'Write a bit more, at least 15 characters.'; return; }
-  if (!$('foolOk').checked) { $('foolMsg').textContent = 'Please confirm you wrote it and agree to it being shown.'; return; }
+  if (!$('foolOk').checked) { $('foolMsg').textContent = 'Please confirm you wrote it yourself and agree to it being shown.'; return; }
+  const meta = { ms: T.start ? Math.round(performance.now() - T.start) : 0, keys: T.keys, backspaces: T.back, pastes: T.pastes };
   try {
-    await rpc('submit_fool', { p_topic: $('foolTopic').value, p_body: text });
-    $('foolText').value = ''; $('foolCount').textContent = '0'; $('foolOk').checked = false;
+    await rpc('submit_fool', { p_topic: $('foolTopic').value, p_body: text, p_meta: meta });
+    ft.value = ''; $('foolCount').textContent = '0'; $('foolOk').checked = false; resetT();
     $('foolMsg').textContent = 'Sent. It goes to review before other players see it.';
-    sfx.lock(); renderFool();
-  } catch (err) { $('foolMsg').textContent = err.message.replace(/^.*?: /, ''); }
+    sfx.lock(); refreshMe(); renderFool();
+  } catch (err) { $('foolMsg').textContent = errText(err); }
 });
 async function renderFool(){
+  const P = ME ? ME.profile : {}, banned = (P.strikes || 0) >= 3;
+  $('foolGuest').hidden = !P.guest;
+  $('foolBanned').hidden = !banned || P.guest;
+  $('foolForm').hidden = !!P.guest || banned;
   if (!topicsLoaded) {
     try {
       const t = await rpc('round_topics');
       const sel = $('foolTopic'); sel.textContent = '';
-      [...t, 'Anything else'].forEach(x => { const o = document.createElement('option'); o.textContent = x; sel.appendChild(o); });
+      t.forEach(x => { const o = document.createElement('option'); o.textContent = x; sel.appendChild(o); });
       topicsLoaded = true;
     } catch(e){}
   }
   const list = $('foolList'); list.textContent = '';
   let subs = [];
-  try { subs = await rpc('my_submissions'); } catch(e){}
-  if (!subs.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Nothing yet. Your first message could fool thousands.'; list.appendChild(p); return; }
-  const label = { pending: 'waiting for review', approved: 'approved, in the game', rejected: 'not approved' };
+  if (!P.guest) { try { subs = await rpc('my_submissions'); } catch(e){} }
+  if (!subs.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = P.guest ? 'Create an account, then your messages show up here.' : 'Nothing yet. Your first message could fool thousands.'; list.appendChild(p); return; }
+  const label = { pending: 'waiting for review', queued: 'approved · waiting for a free slot', rejected: 'not approved', removed: 'removed after reports' };
   subs.forEach(f => {
     const d = document.createElement('div'); d.className = 'rc';
-    const mk = document.createElement('span'); mk.className = 'mk ' + (f.status === 'rejected' ? 'l' : 'w'); mk.textContent = f.status === 'approved' ? '✓' : f.status === 'rejected' ? '✗' : '•';
+    const mk = document.createElement('span'); mk.className = 'mk ' + (['rejected','removed'].includes(f.status) ? 'l' : 'w');
+    mk.textContent = f.status === 'live' ? '✓' : ['rejected','removed'].includes(f.status) ? '✗' : '•';
     const body = document.createElement('div'), b = document.createElement('b'), p = document.createElement('p');
-    b.textContent = f.topic + ' · ' + (label[f.status] || f.status); p.textContent = f.body;
+    b.textContent = f.topic + ' · ' + (f.status === 'live'
+      ? `live · fooled ${fmt(f.fooled || 0)} of ${fmt(f.views || 0)} · +${fmt(f.pts || 0)} pts`
+      : (label[f.status] || f.status));
+    p.textContent = f.body;
     body.append(b, p); d.append(mk, body); list.appendChild(d);
   });
 }

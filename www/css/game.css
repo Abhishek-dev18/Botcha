@@ -178,7 +178,8 @@ small{display:block;font:600 10.5px/1.1 var(--ui);letter-spacing:.16em;color:var
 .fool-form label{font:600 12px/1 var(--ui);letter-spacing:.14em;color:var(--mute);margin-top:6px}
 .fool-form select,.fool-form textarea{background:#05080f;border:1px solid var(--line);color:var(--ink);padding:12px;font-size:16px;border-radius:0}
 .fool-form textarea{resize:vertical;min-height:100px}
-.count{font:500 12px/1 var(--ui);color:var(--mute);text-align:right}
+.count{font:500 12px/1.3 var(--ui);color:var(--mute);display:flex;justify-content:space-between;gap:10px}
+.count .hint{color:var(--mute);letter-spacing:.04em}
 .fool-form .check{display:flex;gap:10px;align-items:flex-start;font:500 14px/1.4 var(--txt);letter-spacing:0;color:var(--soft);text-transform:none}
 .fool-form .check input{width:20px;height:20px;accent-color:var(--cy);flex:none;margin:0}
 
@@ -326,3 +327,25 @@ kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border:1px 
 .gtag{font-style:normal;font:700 9px/1 var(--ui);letter-spacing:.14em;color:var(--am);box-shadow:inset 0 0 0 1px #ffc24d77;padding:3px 5px;margin-left:8px;vertical-align:middle}
 .legal{font-size:13px}
 @media (min-width:1000px){ #s-account{max-width:620px;margin:0 auto;width:100%} }
+
+/* ---- decoys / fool the hunters ---- */
+.btn.sub{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;line-height:1}
+.btn.sub small{font:500 10px/1 var(--ui);letter-spacing:.06em;color:var(--mute);text-transform:none}
+.decoy-line{margin:0;font:600 13px/1.4 var(--ui);color:var(--am);letter-spacing:.04em}
+.fool-cta{display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 0 0 1px #ffc24d55;background:#141106}
+.fool-cta small,.kick{font:700 11px/1 var(--ui);letter-spacing:.18em;color:var(--am)}
+.fool-cta p{margin:0;color:var(--soft);font-size:14px;line-height:1.45}
+.fool-cta .btn{align-self:flex-start;min-height:44px;padding:0 18px;font-size:12px}
+.small-rules{font-size:12.5px;margin:10px 0 0}
+.share-note.warn{color:var(--mg)}
+.authors{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.authors .au{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 12px;background:#0a1620;box-shadow:inset 0 0 0 1px #ffc24d44;font:600 12.5px/1.3 var(--ui);color:var(--soft);letter-spacing:.03em}
+.authors .au b{color:var(--am)}
+.authors .au button{background:none;border:1px solid #ff2e8899;color:var(--mg);font:700 11px/1 var(--ui);letter-spacing:.1em;padding:8px 10px;min-height:36px}
+.authors .au button:disabled{opacity:.5}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.kind{background:#0a1620;border:0;box-shadow:inset 0 0 0 1px var(--line);color:var(--mute);min-height:58px;font:700 14px/1 var(--ui);letter-spacing:.16em;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+.kind small{font:500 10.5px/1 var(--ui);letter-spacing:.06em}
+.kind.on{color:var(--ink);box-shadow:inset 0 0 0 2px var(--cy);background:#0e2230}
+.kind[data-kind=decoy].on{box-shadow:inset 0 0 0 2px var(--am)}
+.lb .val small{display:block;font-size:11px;color:var(--mute);font-weight:500}
