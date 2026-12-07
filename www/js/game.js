@@ -63,13 +63,14 @@ document.querySelectorAll('[data-logo]').forEach(e => e.innerHTML = MARK + WORD)
 document.querySelectorAll('[data-logo-row]').forEach(e => e.innerHTML = MARK + WORD);
 
 // ---------- screens ----------
-const screens = ['load','intro','home','round','results','fool','how','lb'];
+const screens = ['load','intro','home','round','results','fool','how','lb','account'];
 function show(name){
   screens.forEach(s => { const el = $('s-' + s); if (el) el.hidden = s !== name; });
   window.scrollTo(0, 0);
   if (name === 'home') renderHome();
   if (name === 'fool') renderFool();
   if (name === 'lb') loadLb(lbScope);
+  if (name === 'account') renderAccount();
 }
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => show('home')));
 function toastMsg(text){
@@ -78,6 +79,15 @@ function toastMsg(text){
 }
 
 // ---------- boot / connection ----------
+let USER = null, pwMode = null; // pwMode: 'set' | 'reset' | 'change'
+const isGuest = () => !USER || USER.is_anonymous;
+const BASE = location.origin + location.pathname.replace(/[^/]*$/, '');
+const RETURN_URL = BASE + 'play.html?acct=1';
+sb.auth.onAuthStateChange((ev, session) => {
+  USER = session ? session.user : null;
+  if (ev === 'PASSWORD_RECOVERY') { pwMode = 'reset'; if (ME) show('account'); }
+});
+async function loadUser(){ const { data: { session } } = await sb.auth.getSession(); USER = session ? session.user : null; }
 async function connect(){
   $('retryBtn').hidden = true; $('loadMsg').textContent = 'Connecting to HQ…'; show('load');
   try {
@@ -86,7 +96,12 @@ async function connect(){
       const { error } = await sb.auth.signInAnonymously();
       if (error) throw new Error(error.message);
     }
+    await loadUser();
     ME = await rpc('get_me');
+    const fromLink = /[?&]acct=1/.test(location.search);
+    if (fromLink) history.replaceState(null, '', location.pathname);
+    if (!isGuest() && USER.email && !(USER.user_metadata && USER.user_metadata.has_password) && !pwMode) pwMode = 'set';
+    if (pwMode || fromLink) { L.introSeen = true; saveL(); show('account'); return; }
     show(L.introSeen ? 'home' : 'intro');
   } catch (e) {
     $('loadMsg').textContent = navigator.onLine === false
@@ -120,7 +135,8 @@ function fmtLeft(){
 function renderHome(){
   if (!ME) return;
   const P = ME.profile, r = rankFor(P.xp), n = nextRank(P.xp);
-  $('hName').textContent = P.name;
+  $('hName').textContent = P.name + (P.guest ? ' · guest' : '');
+  $('guestBar').hidden = !P.guest;
   $('hRank').textContent = r[1];
   $('hXp').textContent = fmt(P.xp);
   $('hXpBar').style.width = n ? Math.round((P.xp - r[0]) / (n[0] - r[0]) * 100) + '%' : '100%';
@@ -165,7 +181,12 @@ $('howBtn').addEventListener('click', () => show('how'));
 $('lbBtn').addEventListener('click', () => show('lb'));
 
 // name
-$('nameBtn').addEventListener('click', () => { $('nameIn').value = ME.profile.name; $('nameMsg').textContent = ''; $('nameDlg').hidden = false; $('nameIn').focus(); });
+$('nameBtn').addEventListener('click', () => {
+  if (ME.profile.guest) { show('account'); return; }
+  $('nameIn').value = ME.profile.name; $('nameMsg').textContent = ''; $('nameDlg').hidden = false; $('nameIn').focus();
+});
+$('acctBtn').addEventListener('click', () => show('account'));
+['guestSave','resSave','lbSave'].forEach(id => $(id).addEventListener('click', () => show('account')));
 $('nameNo').addEventListener('click', () => $('nameDlg').hidden = true);
 $('nameForm').addEventListener('submit', async e => {
   e.preventDefault();
@@ -348,6 +369,7 @@ function showResults(res){
   $('resRankLine').textContent = res.rank ? `#${fmt(res.rank)} of ${fmt(res.players)} agents today` : 'Practice XP counts at half.';
   $('recap').innerHTML = res.picks.map(p => `<div class="rc"><span class="mk ${p.ok ? 'w' : 'l'}">${p.ok ? '✓' : '✗'}</span><div><b>${esc(p.topic)} · ${p.ok ? '+' + p.pts : p.timeout ? 'timed out' : 'missed'}${p.pct != null ? ' · ' + p.pct + '% caught it' : ''}</b><p>The bot: “${esc(p.bot)}”</p></div></div>`).join('');
   $('nextIn').textContent = res.mode === 'daily' ? `Next mission in ${fmtLeft()}.` : '';
+  $('resGuest').hidden = !ME.profile.guest;
   $('shareNote').textContent = '';
   drawShare(res);
 }
@@ -457,13 +479,118 @@ async function loadLb(scope){
     const li = document.createElement('li'); li.className = 'lbr' + (row.me ? ' me' : '') + (i < 3 ? ' top' + (i + 1) : '');
     const n = document.createElement('span'); n.className = 'pos'; n.textContent = i + 1;
     const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = row.name + (row.me ? ' (you)' : '');
+    if (row.guest) { const g = document.createElement('em'); g.className = 'gtag'; g.textContent = 'GUEST'; nm.appendChild(g); }
     const v = document.createElement('span'); v.className = 'val';
     v.textContent = scope === 'today' ? `${row.caught}/5 · ${fmt(row.score)}` : `${fmt(row.xp)} XP`;
     li.append(n, nm, v); list.appendChild(li);
   });
+  $('lbGuest').hidden = !ME.profile.guest;
   if (d.me) { $('lbMe').hidden = false; $('lbMe').textContent = scope === 'today' ? `You: #${fmt(d.me.rank)} with ${fmt(d.me.score)} points` : `You: #${fmt(d.me.rank)} with ${fmt(d.me.xp)} XP`; }
   else if (scope === 'today') { $('lbMe').hidden = false; $('lbMe').textContent = "Finish today's mission to get on the board."; }
 }
+
+// ---------- account ----------
+const errText = e => String((e && e.message) || e || 'Something went wrong').replace(/^.*?: /, '');
+let acTab = 'signup';
+function renderAccount(){
+  ['acGuest','acCheck','acPass','acMember'].forEach(id => $(id).hidden = true);
+  if (pwMode) {
+    $('pwTitle').textContent = pwMode === 'set' ? 'Email confirmed. Choose a password.' : pwMode === 'reset' ? 'Set a new password' : 'Change your password';
+    $('pwNew').value = ''; $('pwMsg').textContent = ''; $('acPass').hidden = false; return;
+  }
+  if (isGuest() && USER && USER.new_email) { $('ckEmail').textContent = USER.new_email; $('ckMsg').textContent = ''; $('acCheck').hidden = false; return; }
+  if (isGuest()) {
+    $('acGuest').hidden = false;
+    $('signupForm').hidden = acTab !== 'signup'; $('loginForm').hidden = acTab !== 'login';
+    $('liWarn').hidden = !(ME && ME.profile.xp > 0);
+    return;
+  }
+  $('amEmail').textContent = USER.email || '';
+  $('amName').value = ME ? ME.profile.name : ''; $('amNameMsg').textContent = '';
+  $('acMember').hidden = false;
+}
+document.querySelectorAll('[data-ac]').forEach(t => t.addEventListener('click', () => {
+  acTab = t.dataset.ac;
+  document.querySelectorAll('[data-ac]').forEach(x => { x.classList.toggle('on', x === t); x.setAttribute('aria-selected', x === t); });
+  renderAccount();
+}));
+let nameT = null;
+$('suName').addEventListener('input', () => {
+  clearTimeout(nameT); const v = $('suName').value.trim();
+  if (v.length < 3) { $('suNameHint').textContent = '3–20 letters, numbers, spaces, . - _'; $('suNameHint').className = 'hint'; return; }
+  nameT = setTimeout(async () => {
+    try { const ok = await rpc('name_available', { p_name: v }); $('suNameHint').textContent = ok ? 'Available' : 'Taken or not allowed'; $('suNameHint').className = 'hint ' + (ok ? 'good' : 'warn'); } catch(e){}
+  }, 350);
+});
+$('signupForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = $('suName').value.trim(), email = $('suEmail').value.trim(), msg = $('suMsg');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = 'Enter a valid email.'; return; }
+  if (!$('suAgree').checked) { msg.textContent = 'Please accept the Terms and Privacy Policy.'; return; }
+  msg.textContent = 'Sending…';
+  try {
+    if (!(await rpc('name_available', { p_name: name }))) { msg.textContent = 'That name is taken or not allowed. Try another.'; return; }
+    ME.profile = await rpc('set_name', { p_name: name });
+    const { error } = await sb.auth.updateUser({ email }, { emailRedirectTo: RETURN_URL });
+    if (error) throw error;
+    await loadUser();
+    msg.textContent = '';
+    if (!isGuest()) pwMode = 'set';   // email confirmation turned off: go straight to the password step
+    renderAccount();
+  } catch (err) {
+    const t = errText(err);
+    msg.textContent = /already|registered|exists/i.test(t) ? 'That email already has an account. Use Log in instead.' : t;
+  }
+});
+$('ckResend').addEventListener('click', async () => {
+  try { const { error } = await sb.auth.resend({ type: 'email_change', email: USER.new_email }); if (error) throw error; $('ckMsg').textContent = 'Sent again.'; }
+  catch (err) { $('ckMsg').textContent = errText(err); }
+});
+$('ckChange').addEventListener('click', () => { USER = Object.assign({}, USER, { new_email: null }); acTab = 'signup'; renderAccount(); });
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const msg = $('liMsg'); msg.textContent = 'Logging in…';
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email: $('liEmail').value.trim(), password: $('liPass').value });
+    if (error) throw error;
+    await loadUser(); ME = await rpc('get_me'); $('liPass').value = ''; msg.textContent = '';
+    show('home'); sfx.win();
+  } catch (err) { msg.textContent = /invalid/i.test(errText(err)) ? 'Wrong email or password.' : errText(err); }
+});
+$('forgotBtn').addEventListener('click', async () => {
+  const email = $('liEmail').value.trim(), msg = $('liMsg');
+  if (!email) { msg.textContent = 'Type your email above first.'; return; }
+  try { const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: RETURN_URL }); if (error) throw error; msg.textContent = 'If that email has an account, a reset link is on its way.'; }
+  catch (err) { msg.textContent = errText(err); }
+});
+$('acPass').addEventListener('submit', async e => {
+  e.preventDefault();
+  const pw = $('pwNew').value, msg = $('pwMsg');
+  if (pw.length < 8) { msg.textContent = 'Use at least 8 characters.'; return; }
+  msg.textContent = 'Saving…';
+  try {
+    const { error } = await sb.auth.updateUser({ password: pw, data: { has_password: true } });
+    if (error) throw error;
+    const was = pwMode; pwMode = null; await loadUser(); ME = await rpc('get_me');
+    msg.textContent = '';
+    if (was === 'set') { show('home'); toastMsg('ACCOUNT READY · PROGRESS SAVED'); sfx.win(); } else { renderAccount(); toastMsg('PASSWORD SAVED'); }
+  } catch (err) { msg.textContent = errText(err); }
+});
+$('amNameForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try { ME.profile = await rpc('set_name', { p_name: $('amName').value }); $('amNameMsg').textContent = 'Saved.'; sfx.lock(); }
+  catch (err) { $('amNameMsg').textContent = errText(err); }
+});
+$('amPass').addEventListener('click', () => { pwMode = 'change'; renderAccount(); });
+$('amLogout').addEventListener('click', async () => { await sb.auth.signOut(); USER = null; ME = null; connect(); });
+$('amDelete').addEventListener('click', () => { $('delIn').value = ''; $('delMsg').textContent = ''; $('delDlg').hidden = false; $('delIn').focus(); });
+$('delNo').addEventListener('click', () => $('delDlg').hidden = true);
+$('delForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  if ($('delIn').value.trim() !== 'DELETE') { $('delMsg').textContent = 'Type DELETE in capitals.'; return; }
+  try { await rpc('delete_my_account'); await sb.auth.signOut(); $('delDlg').hidden = true; USER = null; ME = null; connect(); }
+  catch (err) { $('delMsg').textContent = errText(err); }
+});
 
 // ---------- fool mode ----------
 let topicsLoaded = false;

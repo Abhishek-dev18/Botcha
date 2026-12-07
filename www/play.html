@@ -59,7 +59,10 @@
   <section class="screen" id="s-home" hidden>
     <header class="topbar">
       <div class="logo-row" data-logo-row></div>
-      <button class="icon-btn" id="muteBtn" aria-label="Sound on or off"></button>
+      <div class="top-actions">
+        <button class="icon-btn" id="acctBtn" aria-label="Account"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></button>
+        <button class="icon-btn" id="muteBtn" aria-label="Sound on or off"></button>
+      </div>
     </header>
     <div class="home-right">
     <div class="panel agent chamf">
@@ -80,6 +83,10 @@
     </div>
     </div>
     <div class="home-left">
+    <div class="guest-bar chamf" id="guestBar" hidden>
+      <span><b>Playing as a guest.</b> Your progress lives only in this browser.</span>
+      <button class="btn primary" id="guestSave">SAVE PROGRESS</button>
+    </div>
     <div class="panel mission chamf">
       <div class="mission-k"><span class="live"><i></i>TODAY'S MISSION</span><span id="hDay">DAY 1</span></div>
       <h2 class="h2" id="hMissionTitle">5 rounds. 20 bots hiding in plain sight.</h2>
@@ -140,6 +147,10 @@
     </div>
     <div class="rankup" id="rankUp" hidden></div>
     <p class="lead" id="resRankLine"></p>
+    <div class="guest-bar chamf" id="resGuest" hidden>
+      <span><b>Keep this score.</b> Guest results are deleted after 30 days without play.</span>
+      <button class="btn primary" id="resSave">CREATE ACCOUNT</button>
+    </div>
     </div>
     <div class="res-right">
     <div class="share-wrap">
@@ -195,6 +206,103 @@
     </ol>
   </section>
 
+  <!-- ACCOUNT -->
+  <section class="screen" id="s-account" hidden>
+    <header class="topbar"><button class="icon-btn" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl">ACCOUNT</b><span></span></header>
+
+    <!-- guest: sign up / log in -->
+    <div id="acGuest" class="ac-wrap">
+      <div class="panel chamf">
+        <h2 class="h2">Save your progress</h2>
+        <p class="muted">You can play without an account. Create one to keep your XP, streak and rank, play on any device, and stay on the leaderboard for good.</p>
+      </div>
+      <div class="tabs" role="tablist">
+        <button class="tab on" data-ac="signup" role="tab" aria-selected="true">CREATE ACCOUNT</button>
+        <button class="tab" data-ac="login" role="tab" aria-selected="false">LOG IN</button>
+      </div>
+      <form class="panel chamf ac-form" id="signupForm" novalidate>
+        <label for="suName">Agent name</label>
+        <input id="suName" class="txtin" maxlength="20" autocomplete="nickname" placeholder="e.g. Abhi_007" required>
+        <span class="hint" id="suNameHint">3–20 letters, numbers, spaces, . - _</span>
+        <label for="suEmail">Email</label>
+        <input id="suEmail" class="txtin" type="email" autocomplete="email" required>
+        <label class="check"><input type="checkbox" id="suAgree"> I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</label>
+        <button class="btn primary" type="submit">SEND CONFIRMATION LINK</button>
+        <p class="share-note" id="suMsg"></p>
+        <p class="hint">Your current progress moves into the new account. You'll choose a password after confirming your email.</p>
+      </form>
+      <form class="panel chamf ac-form" id="loginForm" hidden novalidate>
+        <label for="liEmail">Email</label>
+        <input id="liEmail" class="txtin" type="email" autocomplete="email" required>
+        <label for="liPass">Password</label>
+        <input id="liPass" class="txtin" type="password" autocomplete="current-password" required>
+        <button class="btn primary" type="submit">LOG IN</button>
+        <button class="link" type="button" id="forgotBtn">Forgot password?</button>
+        <p class="share-note" id="liMsg"></p>
+        <p class="hint warn" id="liWarn" hidden>Logging in replaces this browser's guest progress with your account's progress.</p>
+      </form>
+    </div>
+
+    <!-- waiting for email confirmation -->
+    <div id="acCheck" class="ac-wrap" hidden>
+      <div class="panel chamf">
+        <h2 class="h2">Check your email</h2>
+        <p class="muted">We sent a link to <b id="ckEmail"></b>. Open it on this device to confirm your account, then choose a password.</p>
+        <p class="hint">No email? Check spam, or wait a minute and resend.</p>
+        <div class="row2"><button class="btn ghost" id="ckResend">RESEND</button><button class="btn ghost" id="ckChange">CHANGE EMAIL</button></div>
+        <p class="share-note" id="ckMsg"></p>
+      </div>
+    </div>
+
+    <!-- choose password (after confirming, or after a reset link) -->
+    <form id="acPass" class="ac-wrap" hidden novalidate>
+      <div class="panel chamf ac-form">
+        <h2 class="h2" id="pwTitle">Choose a password</h2>
+        <label for="pwNew">New password</label>
+        <input id="pwNew" class="txtin" type="password" autocomplete="new-password" minlength="8" required>
+        <span class="hint">At least 8 characters.</span>
+        <button class="btn primary" type="submit">SAVE PASSWORD</button>
+        <p class="share-note" id="pwMsg"></p>
+      </div>
+    </form>
+
+    <!-- signed in -->
+    <div id="acMember" class="ac-wrap" hidden>
+      <div class="panel chamf">
+        <small>SIGNED IN AS</small>
+        <p class="lead" id="amEmail"></p>
+      </div>
+      <form class="panel chamf ac-form" id="amNameForm" novalidate>
+        <label for="amName">Agent name</label>
+        <input id="amName" class="txtin" maxlength="20" autocomplete="nickname">
+        <button class="btn primary" type="submit">SAVE NAME</button>
+        <p class="share-note" id="amNameMsg"></p>
+      </form>
+      <div class="row2">
+        <button class="btn ghost" id="amPass">CHANGE PASSWORD</button>
+        <button class="btn ghost" id="amLogout">LOG OUT</button>
+      </div>
+      <div class="panel chamf danger-zone">
+        <small>DANGER ZONE</small>
+        <p class="muted">Deleting your account removes your name, email, XP, streak and all results. This can't be undone.</p>
+        <button class="btn danger" id="amDelete">DELETE ACCOUNT</button>
+      </div>
+    </div>
+    <p class="muted center legal"><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms</a></p>
+  </section>
+
+  <!-- DELETE DIALOG -->
+  <div class="dialog" id="delDlg" hidden>
+    <form class="panel chamf" id="delForm">
+      <h2 class="h2">Delete your account?</h2>
+      <p class="muted">Type <b>DELETE</b> to confirm. All your progress will be erased.</p>
+      <label class="sr" for="delIn">Type DELETE</label>
+      <input id="delIn" class="txtin" autocomplete="off">
+      <p class="share-note" id="delMsg"></p>
+      <div class="row2"><button class="btn ghost" type="button" id="delNo">CANCEL</button><button class="btn danger" type="submit">DELETE</button></div>
+    </form>
+  </div>
+
   <!-- LEADERBOARD -->
   <section class="screen" id="s-lb" hidden>
     <header class="topbar"><button class="icon-btn" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl">LEADERBOARD</b><span></span></header>
@@ -205,6 +313,10 @@
     <p class="muted" id="lbNote"></p>
     <ol class="lb" id="lbList"></ol>
     <div class="panel chamf lb-me" id="lbMe"></div>
+    <div class="guest-bar chamf" id="lbGuest" hidden>
+      <span><b>You're on the board as a guest.</b> Create an account to keep your rank and progress.</span>
+      <button class="btn primary" id="lbSave">CREATE ACCOUNT</button>
+    </div>
   </section>
 
   <!-- NAME DIALOG -->

@@ -304,3 +304,25 @@ kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border:1px 
   #s-lb{max-width:760px;margin:0 auto;width:100%}
   .home-left #lbBtn{min-height:50px}
 }
+
+/* ---------- accounts ---------- */
+.top-actions{display:flex;gap:8px}
+.guest-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;background:#1d1606;box-shadow:inset 0 0 0 1px #ffc24d55;padding:12px 14px;font-size:14px;color:var(--soft)}
+.guest-bar b{color:var(--am)}
+.guest-bar span{flex:1 1 200px}
+.guest-bar .btn{min-height:44px;padding:0 16px;font-size:12px}
+.ac-wrap{display:flex;flex-direction:column;gap:12px}
+.ac-form{display:flex;flex-direction:column;gap:8px}
+.ac-form label{font:600 12px/1 var(--ui);letter-spacing:.14em;color:var(--mute);margin-top:8px}
+.ac-form .txtin{margin-top:0}
+.ac-form .btn{margin-top:10px}
+.ac-form .check{display:flex;gap:10px;align-items:flex-start;font:500 14px/1.4 var(--txt);letter-spacing:0;color:var(--soft);text-transform:none}
+.ac-form .check input{width:20px;height:20px;accent-color:var(--cy);flex:none;margin:0}
+.ac-form .check a,.legal a{color:var(--cy)}
+.hint{font-size:13px;color:var(--mute)}
+.hint.good{color:var(--cy)}.hint.warn{color:var(--am)}
+.danger-zone{box-shadow:inset 0 0 0 1px #ff2e8855!important}
+.danger-zone .btn{margin-top:12px;width:100%}
+.gtag{font-style:normal;font:700 9px/1 var(--ui);letter-spacing:.14em;color:var(--am);box-shadow:inset 0 0 0 1px #ffc24d77;padding:3px 5px;margin-left:8px;vertical-align:middle}
+.legal{font-size:13px}
+@media (min-width:1000px){ #s-account{max-width:620px;margin:0 auto;width:100%} }

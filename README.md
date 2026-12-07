@@ -63,10 +63,14 @@ In Android Studio:
 
 Project: `ugyqddvtkjejftxqppev` (Singapore). The browser only talks to database functions; tables are locked (RLS on, no direct access).
 
-- **Players** sign in anonymously on first visit (Authentication → Sign In / Providers → "Allow anonymous sign-ins" must be ON).
+- **Guests** sign in anonymously on first visit (Authentication → Sign In / Providers → "Allow anonymous sign-ins" must be ON). They show on leaderboards marked GUEST. Guests idle for 30 days are deleted nightly (pg_cron job `botcha-cleanup-guests`, 3:00 AM IST).
+- **Accounts:** a guest creates an account with name + email, confirms the email link, then sets a password. The same user is upgraded, so all guest progress carries over. Log in, forgot password, change name/password, log out and delete account are in the Account screen.
+- **Auth settings needed:** Authentication → URL Configuration → Site URL `https://botcha-iota.vercel.app`, Redirect URLs `https://botcha-iota.vercel.app/**`. Confirm email ON. Add custom SMTP (e.g. Resend) before launch: the built-in email sender only sends a few emails per hour.
 - **Answers never reach the browser before you pick.** `start_round` sends the 4 messages without labels and starts the clock on the server; `submit_pick` checks the pick, times it, and scores it.
 - **Daily missions** are assigned per day (India time) in `mission_days`, picking the least-used rounds first, so new rounds you add are used soon.
 - **Practice** only uses rounds from past days, so it can't leak today's answers. Practice XP is half, capped at 1,500 a day.
+
+Agent names are unique (case-insensitive).
 
 Tables: `profiles`, `rounds`, `messages`, `mission_days`, `picks`, `results`, `practice_picks`, `submissions`.
 
