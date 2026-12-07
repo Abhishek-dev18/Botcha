@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080f">
+<title>Botcha · Play</title>
+<meta name="description" content="Four messages. Three humans. One bot. Can you spot it?">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Manrope:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<div class="bg-hex" aria-hidden="true"></div>
+<div class="scanlines" aria-hidden="true"></div>
+<main class="app" id="app">
+
+  <!-- INTRO (first visit) -->
+  <section class="screen" id="s-intro" hidden>
+    <div class="intro-slides" id="introSlides">
+      <div class="slide">
+        <div class="logo-big" data-logo></div>
+        <h1 class="h1">Welcome, hunter.</h1>
+        <p class="lead">Bots are everywhere now, writing posts, reviews and messages that look human. Your job: catch them.</p>
+      </div>
+      <div class="slide">
+        <div class="demo-sigs">
+          <div class="dsig">SIG-01 · real person</div><div class="dsig bad">SIG-02 · synthetic</div><div class="dsig">SIG-03 · real person</div><div class="dsig">SIG-04 · real person</div>
+        </div>
+        <h1 class="h1">4 signals. 1 bot.</h1>
+        <p class="lead">Each round, four messages come in. Three are from real people. One was written by AI. Tap the fake, then hit <b>Neutralise</b>.</p>
+      </div>
+      <div class="slide">
+        <div class="demo-score"><span>+170</span><small>FAST + COMBO</small></div>
+        <h1 class="h1">Fast and right wins.</h1>
+        <p class="lead">20 seconds per round. Answer faster for more points, and chain correct picks for a combo bonus. One new mission every day, the same for everyone.</p>
+      </div>
+    </div>
+    <div class="intro-foot">
+      <div class="dots" id="introDots"><i class="on"></i><i></i><i></i></div>
+      <button class="btn primary" id="introNext">NEXT</button>
+    </div>
+  </section>
+
+  <!-- HOME -->
+  <section class="screen" id="s-home" hidden>
+    <header class="topbar">
+      <div class="logo-row" data-logo-row></div>
+      <button class="icon-btn" id="muteBtn" aria-label="Sound on or off"></button>
+    </header>
+    <div class="panel agent chamf">
+      <div class="agent-top"><div><small>AGENT RANK</small><b id="hRank">ROOKIE</b></div><div class="right"><small>XP</small><b id="hXp">0</b></div></div>
+      <div class="xpbar"><i id="hXpBar"></i></div>
+      <div class="xpnext" id="hXpNext"></div>
+      <div class="agent-stats">
+        <div><small>DAY STREAK</small><b id="hStreak">0</b></div>
+        <div><small>ACCURACY</small><b id="hAcc">–</b></div>
+        <div><small>MISSIONS</small><b id="hPlayed">0</b></div>
+      </div>
+    </div>
+    <div class="panel mission chamf">
+      <div class="mission-k"><span class="live"><i></i>TODAY'S MISSION</span><span id="hDay">DAY 1</span></div>
+      <h2 class="h2" id="hMissionTitle">5 rounds. 20 bots hiding in plain sight.</h2>
+      <p class="muted" id="hMissionSub">Same rounds for every player today.</p>
+      <button class="btn primary big" id="startBtn">START MISSION</button>
+    </div>
+    <div class="row2">
+      <button class="btn ghost" id="practiceBtn">PRACTICE</button>
+      <button class="btn ghost" id="foolBtn">FOOL MODE</button>
+    </div>
+    <button class="link" id="howBtn">How to play</button>
+  </section>
+
+  <!-- ROUND -->
+  <section class="screen" id="s-round" hidden>
+    <header class="rtop">
+      <button class="icon-btn" id="quitBtn" aria-label="Quit mission">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <b>BOTCHA</b><span class="dim">// HUNTER OS</span>
+      <span class="live mg" id="rMode"><i></i>LIVE</span>
+    </header>
+    <div class="dash">
+      <div class="radar"><canvas id="radar" width="118" height="118"></canvas></div>
+      <div class="stats">
+        <div class="st chamf tm"><small>TIME</small><b id="rTime">20</b></div>
+        <div class="st chamf ac"><small>SCORE</small><b id="rScore">0</b></div>
+        <div class="st chamf"><small>COMBO</small><b id="rCombo">×1.0</b></div>
+        <div class="st chamf"><small>ROUND</small><b id="rRound">1/5</b></div>
+        <div class="st chamf wide"><div class="pips" id="rPips"></div></div>
+      </div>
+    </div>
+    <div class="mbar"><span>4 SIGNALS · 1 SYNTHETIC</span><em id="rTopic"></em></div>
+    <div class="sigs" id="sigs"></div>
+    <div class="toast" id="toast"></div>
+    <div class="ractions">
+      <button class="btn scan chamf" id="hintBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span id="hintLbl">SCAN</span></button>
+      <button class="btn fire chamf" id="fireBtn" disabled><span id="fireLbl">SELECT A TARGET</span></button>
+    </div>
+  </section>
+
+  <!-- RESULTS -->
+  <section class="screen" id="s-results" hidden>
+    <header class="topbar"><div class="logo-row" data-logo-row></div></header>
+    <div class="res-head">
+      <small id="resKicker">MISSION COMPLETE · DAY 1</small>
+      <div class="res-big"><span id="resCaught">0</span><em>/5</em></div>
+      <p class="lead" id="resLine">bots caught</p>
+    </div>
+    <div class="res-grid">
+      <div class="panel chamf"><small>SCORE</small><b id="resScore">0</b></div>
+      <div class="panel chamf"><small>XP</small><b id="resXp">+0</b></div>
+      <div class="panel chamf"><small>RANK</small><b id="resRank">ROOKIE</b></div>
+    </div>
+    <div class="rankup" id="rankUp" hidden></div>
+    <div class="share-wrap">
+      <canvas id="shareCanvas" width="1080" height="1350" aria-label="Your share card"></canvas>
+    </div>
+    <div class="row2">
+      <button class="btn primary" id="shareBtn">SHARE RESULT</button>
+      <button class="btn ghost" id="copyBtn">COPY TEXT</button>
+    </div>
+    <p class="share-note" id="shareNote"></p>
+    <h3 class="h3">The bots you faced</h3>
+    <div class="recap" id="recap"></div>
+    <button class="btn ghost" id="homeBtn">BACK TO BASE</button>
+    <p class="muted center" id="nextIn"></p>
+  </section>
+
+  <!-- FOOL MODE -->
+  <section class="screen" id="s-fool" hidden>
+    <header class="topbar"><button class="icon-btn" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl">FOOL MODE</b><span></span></header>
+    <div class="panel chamf">
+      <h2 class="h2">Can you sound like a bot?</h2>
+      <p class="muted">Write a short, real message, the kind you'd actually send. Approved messages go into future rounds as one of the three humans. Every player who wrongly picks yours as the bot earns you XP.</p>
+      <form id="foolForm" class="fool-form">
+        <label for="foolTopic">Topic</label>
+        <select id="foolTopic"></select>
+        <label for="foolText">Your message</label>
+        <textarea id="foolText" maxlength="160" rows="4" placeholder="e.g. landlord said 'minor repair'. it's been 3 months and the tap is now a fountain"></textarea>
+        <div class="count"><span id="foolCount">0</span>/160</div>
+        <label class="check"><input type="checkbox" id="foolOk"> I wrote this myself, and Botcha can show it to other players.</label>
+        <button class="btn primary" type="submit">SUBMIT MESSAGE</button>
+      </form>
+      <p class="share-note" id="foolMsg"></p>
+    </div>
+    <h3 class="h3">Your submissions</h3>
+    <div class="recap" id="foolList"></div>
+  </section>
+
+  <!-- HOW TO PLAY -->
+  <section class="screen" id="s-how" hidden>
+    <header class="topbar"><button class="icon-btn" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl">HOW TO PLAY</b><span></span></header>
+    <ol class="how">
+      <li><b>Read the 4 signals.</b> Three were written by real people. One was written by AI.</li>
+      <li><b>Tap the one you think is the bot</b>, then press <b>Neutralise</b>. You have 20 seconds.</li>
+      <li><b>Score:</b> 100 points for a catch, up to +100 more for speed, multiplied by your combo (up to ×2).</li>
+      <li><b>Scan</b> once per mission to clear one signal that is definitely human.</li>
+      <li><b>Hit a human or run out of time</b> and your combo resets.</li>
+      <li><b>One mission a day.</b> Play daily to grow your day streak, and earn XP to rank up from Rookie to Ghost.</li>
+      <li><b>Practice</b> anytime for extra rounds; practice XP counts at half.</li>
+      <li><b>AI tells to watch for:</b> too polished, too positive, neat lists of three, words like "vibrant", "testament", "journey", and an emoji at the end. But the smart bots hide those.</li>
+    </ol>
+  </section>
+
+  <!-- QUIT DIALOG -->
+  <div class="dialog" id="quitDlg" hidden>
+    <div class="panel chamf">
+      <h2 class="h2">Abort mission?</h2>
+      <p class="muted" id="quitTxt">Your progress in this mission will be lost.</p>
+      <div class="row2"><button class="btn ghost" id="quitNo">KEEP PLAYING</button><button class="btn danger" id="quitYes">ABORT</button></div>
+    </div>
+  </div>
+</main>
+<script src="js/rounds.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

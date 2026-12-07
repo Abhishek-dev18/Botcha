@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Botcha</string>
+    <string name="title_activity_main">Botcha</string>
+    <string name="package_name">app.botcha.game</string>
+    <string name="custom_url_scheme">app.botcha.game</string>
+</resources>

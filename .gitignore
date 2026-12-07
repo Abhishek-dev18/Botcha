@@ -1,0 +1,11 @@
+node_modules/
+.DS_Store
+.vercel
+# Android build output and local config
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.keystore
+*.jks
