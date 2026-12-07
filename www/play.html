@@ -52,6 +52,7 @@
       <div class="logo-row" data-logo-row></div>
       <button class="icon-btn" id="muteBtn" aria-label="Sound on or off"></button>
     </header>
+    <div class="home-right">
     <div class="panel agent chamf">
       <div class="agent-top"><div><small>AGENT RANK</small><b id="hRank">ROOKIE</b></div><div class="right"><small>XP</small><b id="hXp">0</b></div></div>
       <div class="xpbar"><i id="hXpBar"></i></div>
@@ -62,6 +63,13 @@
         <div><small>MISSIONS</small><b id="hPlayed">0</b></div>
       </div>
     </div>
+    <div class="panel week chamf">
+      <div class="week-top"><small>LAST 7 MISSIONS</small><small id="hBest">BEST: –</small></div>
+      <div class="week-bars" id="hWeek"></div>
+      <p class="muted" id="hWeekNote">Bars show bots caught each day, out of 5.</p>
+    </div>
+    </div>
+    <div class="home-left">
     <div class="panel mission chamf">
       <div class="mission-k"><span class="live"><i></i>TODAY'S MISSION</span><span id="hDay">DAY 1</span></div>
       <h2 class="h2" id="hMissionTitle">5 rounds. 20 bots hiding in plain sight.</h2>
@@ -73,6 +81,7 @@
       <button class="btn ghost" id="foolBtn">FOOL MODE</button>
     </div>
     <button class="link" id="howBtn">How to play</button>
+    </div>
   </section>
 
   <!-- ROUND -->
@@ -95,6 +104,7 @@
       </div>
     </div>
     <div class="mbar"><span>4 SIGNALS · 1 SYNTHETIC</span><em id="rTopic"></em></div>
+    <div class="kbd panel chamf"><small>CONTROLS</small><p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> lock a target · <kbd>Enter</kbd> fire / next</p><small style="margin-top:12px">FIELD NOTES</small><p>Bots love polish: "vibrant", "testament", "journey", neat lists of three and a closing emoji. Real people complain, exaggerate and skip punctuation.</p></div>
     <div class="sigs" id="sigs"></div>
     <div class="toast" id="toast"></div>
     <div class="ractions">
@@ -106,6 +116,7 @@
   <!-- RESULTS -->
   <section class="screen" id="s-results" hidden>
     <header class="topbar"><div class="logo-row" data-logo-row></div></header>
+    <div class="res-left">
     <div class="res-head">
       <small id="resKicker">MISSION COMPLETE · DAY 1</small>
       <div class="res-big"><span id="resCaught">0</span><em>/5</em></div>
@@ -117,6 +128,8 @@
       <div class="panel chamf"><small>RANK</small><b id="resRank">ROOKIE</b></div>
     </div>
     <div class="rankup" id="rankUp" hidden></div>
+    </div>
+    <div class="res-right">
     <div class="share-wrap">
       <canvas id="shareCanvas" width="1080" height="1350" aria-label="Your share card"></canvas>
     </div>
@@ -125,10 +138,13 @@
       <button class="btn ghost" id="copyBtn">COPY TEXT</button>
     </div>
     <p class="share-note" id="shareNote"></p>
+    </div>
+    <div class="res-bottom">
     <h3 class="h3">The bots you faced</h3>
     <div class="recap" id="recap"></div>
     <button class="btn ghost" id="homeBtn">BACK TO BASE</button>
     <p class="muted center" id="nextIn"></p>
+    </div>
   </section>
 
   <!-- FOOL MODE -->

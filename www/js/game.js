@@ -113,6 +113,13 @@ function renderHome(){
     $('hMissionSub').textContent = 'Same rounds for every player today.';
     $('startBtn').textContent = 'START MISSION';
   }
+  const d0 = dayNo(), names = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+  $('hWeek').innerHTML = [...Array(7)].map((_, i) => {
+    const d = d0 - 6 + i, r = S.results[d], dt = new Date(today().getTime() - (6 - i) * 864e5);
+    const h = r ? Math.max(6, r.caught / 5 * 100) : 0;
+    return `<div class="wb${d === d0 ? ' now' : ''}"><span class="v">${r ? r.caught : ''}</span><div class="col"><i style="height:${h}%"></i></div><small>${d === d0 ? 'TODAY' : names[dt.getDay()].toUpperCase()}</small></div>`;
+  }).join('');
+  $('hBest').textContent = 'BEST: ' + (S.best ? S.best.toLocaleString('en-IN') + ' PTS' : '–');
   $('muteBtn').innerHTML = S.muted
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 8a5 5 0 0 1 0 8M19.5 5.5a9 9 0 0 1 0 13"/></svg>';
@@ -382,12 +389,13 @@ function renderFool(){
 
 // ---------- radar ----------
 (() => {
-  const cv = $('radar'), d = window.devicePixelRatio || 1; cv.width = 118 * d; cv.height = 118 * d;
-  const x = cv.getContext('2d'); x.scale(d, d);
+  const cv = $('radar'), d = window.devicePixelRatio || 1, x = cv.getContext('2d');
+  let size = 0;
+  const fit = () => { const w = cv.clientWidth || 118; if (w !== size) { size = w; cv.width = w * d; cv.height = w * d; } x.setTransform(d * w / 118, 0, 0, d * w / 118, 0, 0); };
   const blips = [[.55,.9],[.7,2.4],[.4,3.7],[.62,5.1]];
   const loop = t => {
     if (!$('s-round').hidden) {
-      x.clearRect(0, 0, 118, 118); const c = 59;
+      fit(); x.clearRect(0, 0, 118, 118); const c = 59;
       x.strokeStyle = 'rgba(61,245,255,.2)'; x.lineWidth = 1;
       [18, 34, 50].forEach(r => { x.beginPath(); x.arc(c, c, r, 0, 7); x.stroke(); });
       x.beginPath(); x.moveTo(c - 54, c); x.lineTo(c + 54, c); x.moveTo(c, c - 54); x.lineTo(c, c + 54); x.stroke();
