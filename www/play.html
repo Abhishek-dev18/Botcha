@@ -91,14 +91,31 @@
       <div class="mission-k"><span class="live"><i></i>TODAY'S MISSION</span><span id="hDay">DAY 1</span></div>
       <h2 class="h2" id="hMissionTitle">5 rounds. 20 bots hiding in plain sight.</h2>
       <p class="muted" id="hMissionSub">Same rounds for every player today.</p>
+      <p class="twist" id="hTwist" hidden><b>TWIST WEEKEND</b> One round today may hide 2 bots, or none at all.</p>
       <button class="btn primary big" id="startBtn">START MISSION</button>
+    </div>
+    <div class="panel chamf ycard" id="yCard" hidden>
+      <div class="mission-k"><span>YESTERDAY · <span id="yDay"></span></span><span id="yPlayers"></span></div>
+      <p class="ybig" id="yBig"></p>
+      <p class="ybot" id="yBot"></p>
+      <p class="ytell" id="yTell"></p>
+      <div class="ybars" id="yBars"></div>
+      <button class="btn ghost" id="yShare">SHARE THIS CARD</button>
+      <canvas id="yCanvas" width="1080" height="1350" hidden></canvas>
     </div>
     <div class="row2">
       <button class="btn ghost" id="practiceBtn">PRACTICE</button>
       <button class="btn ghost sub" id="foolBtn">FOOL MODE<small>write &amp; earn points</small></button>
     </div>
     <p class="decoy-line" id="hDecoy" hidden></p>
-    <button class="btn ghost" id="lbBtn">LEADERBOARD</button>
+    <div class="row2">
+      <button class="btn ghost" id="lbBtn">LEADERBOARD</button>
+      <button class="btn ghost sub" id="leaguesBtn">LEAGUES<small>play with friends</small></button>
+    </div>
+    <div class="panel chamf badges">
+      <div class="week-top"><small>BADGES</small><small id="hBadgeCount">0/3</small></div>
+      <div class="bdg" id="hBadges"></div>
+    </div>
     <button class="link" id="howBtn">How to play</button>
     </div>
   </section>
@@ -122,11 +139,13 @@
         <div class="st chamf wide"><div class="pips" id="rPips"></div></div>
       </div>
     </div>
-    <div class="mbar"><span>4 SIGNALS · 1 SYNTHETIC</span><em id="rTopic"></em></div>
+    <div class="mbar"><span id="rSigs">4 SIGNALS · 1 SYNTHETIC</span><em id="rTopic"></em></div>
     <div class="kbd panel chamf"><small>CONTROLS</small><p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> lock a target · <kbd>Enter</kbd> fire / next</p><small style="margin-top:12px">FIELD NOTES</small><p>Bots love polish: "vibrant", "testament", "journey", neat lists of three and a closing emoji. Real people complain, exaggerate and skip punctuation.</p></div>
     <div class="sigs" id="sigs"></div>
+    <div class="tellbox" id="tellBox" hidden></div>
     <div class="authors" id="authorsBar" hidden></div>
     <div class="toast" id="toast"></div>
+    <button class="btn ghost nobot chamf" id="nobotBtn" hidden>NO BOT HERE</button>
     <div class="ractions">
       <button class="btn scan chamf" id="hintBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg><span id="hintLbl">SCAN</span></button>
       <button class="btn fire chamf" id="fireBtn" disabled><span id="fireLbl">SELECT A TARGET</span></button>
@@ -148,6 +167,7 @@
       <div class="panel chamf"><small>RANK</small><b id="resRank">ROOKIE</b></div>
     </div>
     <div class="rankup" id="rankUp" hidden></div>
+    <div class="newbadge" id="newBadges" hidden></div>
     <p class="lead" id="resRankLine"></p>
     <div class="guest-bar chamf" id="resGuest" hidden>
       <span><b>Keep this score.</b> Guest results are deleted after 30 days without play.</span>
@@ -216,6 +236,10 @@
       <li><b>One mission a day.</b> Play daily to grow your day streak, and earn XP to rank up from Rookie to Ghost.</li>
       <li><b>Practice</b> anytime with rounds from past missions; practice XP counts at half (up to 1,500 XP a day).</li>
       <li><b>Fool mode:</b> write your own message. Once approved it appears in other players' rounds, and you earn 10 fool points for every hunter who picks it as the bot. Top writers rank on the Decoys leaderboard.</li>
+      <li><b>Twist weekends:</b> on Saturdays and Sundays one round may hide 2 bots, or none. Select both bots, or tap <b>No bot here</b>.</li>
+      <li><b>After each reveal</b> you see how to spot that bot, so you get better every day.</li>
+      <li><b>Leagues:</b> with an account, create a private league for your college, office or group, share the code, and compete on your own weekly leaderboard.</li>
+      <li><b>Badges:</b> Eagle Eye (catch all 5), Speed Demon (all 5 answers under 5 seconds, at least 4 caught) and Untouchable (a Fool mode message that fools half its hunters).</li>
       <li><b>AI tells to watch for:</b> too polished, too positive, neat lists of three, words like "vibrant", "testament", "journey", and an emoji at the end. But the smart bots hide those.</li>
     </ol>
   </section>
@@ -335,6 +359,44 @@
       <span><b>You're on the board as a guest.</b> Create an account to keep your rank and progress.</span>
       <button class="btn primary" id="lbSave">CREATE ACCOUNT</button>
     </div>
+  </section>
+
+  <!-- LEAGUES -->
+  <section class="screen" id="s-leagues" hidden>
+    <header class="topbar"><button class="icon-btn" data-back aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl">LEAGUES</b><span></span></header>
+    <p class="muted">Private leaderboards for your friends, college or office. Everyone plays the same daily mission; your league ranks you by points this week.</p>
+    <div class="guest-bar chamf" id="lgGuest" hidden>
+      <span><b>Leagues need an account.</b> Create a free account to start or join one.</span>
+      <button class="btn primary" id="lgSave">CREATE ACCOUNT</button>
+    </div>
+    <div id="lgMember">
+      <div class="lg-list" id="lgList"></div>
+      <form class="panel chamf lg-form" id="lgJoinForm">
+        <label for="lgCodeIn">Join with a code</label>
+        <div class="lg-row"><input id="lgCodeIn" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. 7YPNDA"><button class="btn primary" type="submit">JOIN</button></div>
+      </form>
+      <form class="panel chamf lg-form" id="lgCreateForm">
+        <label for="lgNameIn">Start a new league</label>
+        <div class="lg-row"><input id="lgNameIn" maxlength="40" autocomplete="off" placeholder="e.g. SMIT 2026"><button class="btn ghost" type="submit">CREATE</button></div>
+      </form>
+      <p class="share-note" id="lgMsg" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section class="screen" id="s-league" hidden>
+    <header class="topbar"><button class="icon-btn" id="lgBack" aria-label="Back to leagues"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><b class="ttl" id="lgTitle">LEAGUE</b><span></span></header>
+    <div class="panel chamf lg-invite">
+      <div><small>INVITE CODE</small><b id="lgCode">------</b></div>
+      <div class="lg-inv-btns"><button class="btn primary" id="lgWa">INVITE ON WHATSAPP</button><button class="btn ghost" id="lgShare">SHARE LINK</button></div>
+    </div>
+    <p class="lg-winner" id="lgWinner" hidden></p>
+    <div class="tabs" id="lgTabs" role="tablist">
+      <button class="tab on" data-s="week" role="tab" aria-selected="true">THIS WEEK</button>
+      <button class="tab" data-s="today" role="tab" aria-selected="false">TODAY</button>
+    </div>
+    <p class="muted" id="lgNote"></p>
+    <ol class="lb" id="lgBoard"></ol>
+    <button class="link danger-link" id="lgLeave">Leave this league</button>
   </section>
 
   <!-- NAME DIALOG -->

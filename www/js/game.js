@@ -63,7 +63,7 @@ document.querySelectorAll('[data-logo]').forEach(e => e.innerHTML = MARK + WORD)
 document.querySelectorAll('[data-logo-row]').forEach(e => e.innerHTML = MARK + WORD);
 
 // ---------- screens ----------
-const screens = ['load','intro','home','round','results','fool','how','lb','account'];
+const screens = ['load','intro','home','round','results','fool','how','lb','account','leagues','league'];
 function show(name){
   screens.forEach(s => { const el = $('s-' + s); if (el) el.hidden = s !== name; });
   window.scrollTo(0, 0);
@@ -71,6 +71,7 @@ function show(name){
   if (name === 'fool') renderFool();
   if (name === 'lb') loadLb();
   if (name === 'account') renderAccount();
+  if (name === 'leagues') renderLeagues();
 }
 document.querySelectorAll('[data-back]').forEach(b => b.addEventListener('click', () => show('home')));
 function toastMsg(text){
@@ -88,6 +89,9 @@ sb.auth.onAuthStateChange((ev, session) => {
   if (ev === 'PASSWORD_RECOVERY') { pwMode = 'reset'; if (ME) show('account'); }
 });
 async function loadUser(){ const { data: { session } } = await sb.auth.getSession(); USER = session ? session.user : null; }
+const JOIN_KEY = 'botcha_join';
+(() => { const m = location.search.match(/[?&]join=([A-Za-z0-9]{4,8})/); if (m) { try { sessionStorage.setItem(JOIN_KEY, m[1].toUpperCase()); } catch(e){} history.replaceState(null, '', location.pathname); } })();
+const pendingJoin = () => { try { return sessionStorage.getItem(JOIN_KEY); } catch(e){ return null; } };
 async function connect(){
   $('retryBtn').hidden = true; $('loadMsg').textContent = 'Connecting to HQ…'; show('load');
   try {
@@ -107,6 +111,7 @@ async function connect(){
     if (linkErr) { pwMode = null; L.introSeen = true; saveL(); show('account'); $('ckMsg').textContent = linkErr; $('suMsg').textContent = linkErr; $('liMsg').textContent = linkErr; return; }
     if (!isGuest() && USER.email && !(USER.user_metadata && USER.user_metadata.has_password) && !pwMode) pwMode = 'set';
     if (pwMode || fromLink) { L.introSeen = true; saveL(); show('account'); return; }
+    if (pendingJoin()) { L.introSeen = true; saveL(); show('leagues'); return; }
     show(L.introSeen ? 'home' : 'intro');
   } catch (e) {
     $('loadMsg').textContent = navigator.onLine === false
@@ -174,6 +179,9 @@ function renderHome(){
   $('hDecoy').hidden = !(D.live || P.pending);
   $('hDecoy').textContent = D.live ? `✍ Your messages fooled ${fmt(D.fooled)} hunter${D.fooled === 1 ? '' : 's'} · ${fmt(D.pts)} fool pts` : P.pending ? `✍ ${P.pending} message${P.pending === 1 ? '' : 's'} waiting for review` : '';
   $('hBest').textContent = 'BEST: ' + (P.best ? fmt(P.best) + ' PTS' : '–');
+  $('hTwist').hidden = !ME.weekend;
+  renderBadges(P.badges || []);
+  loadYesterday();
   $('muteBtn').innerHTML = L.muted
     ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l4 6M21 9l-4 6"/></svg>'
     : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM17 8a5 5 0 0 1 0 8M19.5 5.5a9 9 0 0 1 0 13"/></svg>';
@@ -191,6 +199,82 @@ $('foolDlgYes').addEventListener('click', () => { $('foolDlg').hidden = true; sh
 $('howBtn').addEventListener('click', () => show('how'));
 $('lbBtn').addEventListener('click', () => show('lb'));
 
+$('leaguesBtn').addEventListener('click', () => show('leagues'));
+
+// badges
+const BADGES = {
+  eagle_eye: ['EAGLE EYE', 'Catch all 5 bots in a mission', '<circle cx="12" cy="12" r="3.2"/><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/>'],
+  speed_demon: ['SPEED DEMON', 'All 5 answers under 5 seconds, at least 4 caught', '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'],
+  untouchable: ['UNTOUCHABLE', 'A Fool mode message that fools half its hunters (20+ players)', '<path d="M12 2l8 3v6c0 5-3.4 9-8 11-4.6-2-8-6-8-11V5z"/><path d="M9 12l2 2 4-4"/>']
+};
+function renderBadges(list){
+  const have = new Set(list.map(b => b.badge));
+  $('hBadgeCount').textContent = `${have.size}/3`;
+  $('hBadges').innerHTML = Object.entries(BADGES).map(([k, b]) => `
+    <div class="bd${have.has(k) ? ' on' : ''}" title="${esc(b[1])}">
+      <svg viewBox="0 0 24 24" aria-hidden="true">${b[2]}</svg>
+      <b>${b[0]}</b><small>${have.has(k) ? 'Earned' : esc(b[1])}</small>
+    </div>`).join('');
+}
+
+// yesterday's results
+let Y = null, yDay = null;
+async function loadYesterday(){
+  if (!ME) return;
+  if (yDay !== ME.day) { yDay = ME.day; try { Y = await rpc('yesterday_stats'); } catch(e){ Y = null; } }
+  const vis = !!(Y && Y.players > 0 && Y.hardest);
+  $('yCard').hidden = !vis; if (!vis) return;
+  const H = Y.hardest, n = (H.bots || []).length;
+  $('yDay').textContent = 'DAY ' + Y.day;
+  $('yPlayers').textContent = `${fmt(Y.players)} PLAYED · AVG ${Y.avg_caught}/5`;
+  $('yBig').innerHTML = n === 0
+    ? `Only <b>${H.pct}%</b> spotted that there was no bot in “${esc(H.topic)}”.`
+    : `Only <b>${H.pct}%</b> caught ${n === 2 ? 'both bots' : 'this bot'} in “${esc(H.topic)}”.`;
+  $('yBot').textContent = n ? H.bots.map(b => '“' + b + '”').join('  ') : '';
+  $('yBot').hidden = !n;
+  $('yTell').textContent = H.tell ? 'How to spot it: ' + H.tell : '';
+  $('yBars').innerHTML = (Y.rounds || []).map(r => `<div><b class="yb"><i style="height:${Math.max(4, r.pct || 0)}%"></i></b><span>${r.pct != null ? r.pct + '%' : '–'}</span><small>${esc(r.topic)}</small></div>`).join('');
+}
+function wrapLines(x, text, maxW){
+  const words = String(text).split(' '), out = []; let cur = '';
+  words.forEach(w => { const t = cur ? cur + ' ' + w : w; if (x.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; });
+  if (cur) out.push(cur); return out;
+}
+function drawYesterday(){
+  const cv = $('yCanvas'), x = cv.getContext('2d'), W = 1080, H = 1350, F = "'Chakra Petch', sans-serif", h = Y.hardest, n = (h.bots || []).length;
+  x.fillStyle = '#05080f'; x.fillRect(0, 0, W, H);
+  const g = x.createRadialGradient(W / 2, 0, 50, W / 2, 0, 900); g.addColorStop(0, 'rgba(42,11,29,.9)'); g.addColorStop(1, 'rgba(5,8,15,0)');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  x.strokeStyle = '#ff2e88'; x.lineWidth = 8; x.lineCap = 'square';
+  [[60,140,60,60,140,60],[W-140,60,W-60,60,W-60,140],[W-60,H-140,W-60,H-60,W-140,H-60],[140,H-60,60,H-60,60,H-140]].forEach(p => { x.beginPath(); x.moveTo(p[0],p[1]); x.lineTo(p[2],p[3]); x.lineTo(p[4],p[5]); x.stroke(); });
+  drawMark(x, 110, 110, 110);
+  x.font = `700 40px ${F}`; x.fillStyle = '#ffc24d'; x.fillText(`YESTERDAY · DAY ${Y.day}`, 250, 160);
+  x.font = `600 30px ${F}`; x.fillStyle = '#8aa3ae'; x.fillText(`${fmt(Y.players)} PLAYERS · TOPIC: ${h.topic.toUpperCase()}`, 250, 205);
+  x.font = `700 230px ${F}`; x.fillStyle = '#ff2e88'; x.shadowColor = 'rgba(255,46,136,.5)'; x.shadowBlur = 40;
+  x.fillText(`${h.pct}%`, 110, 500); x.shadowBlur = 0;
+  x.font = `700 52px ${F}`; x.fillStyle = '#e6fbff';
+  x.fillText(n === 0 ? 'spotted there was no bot.' : n === 2 ? 'caught both bots.' : 'caught this bot:', 110, 580);
+  let y = 680;
+  x.font = `600 44px 'Manrope', sans-serif`; x.fillStyle = '#ffd6e8';
+  (h.bots || []).forEach(b => { wrapLines(x, '“' + b + '”', W - 220).slice(0, 4).forEach(l => { x.fillText(l, 110, y); y += 60; }); y += 20; });
+  if (h.tell) { x.font = `500 34px 'Manrope', sans-serif`; x.fillStyle = '#c3dbe2'; wrapLines(x, 'How to spot it: ' + h.tell, W - 220).slice(0, 4).forEach(l => { x.fillText(l, 110, y + 10); y += 48; }); }
+  x.textAlign = 'center';
+  x.font = `600 38px ${F}`; x.fillStyle = '#e6fbff'; x.fillText('Can you spot the bot today?', W / 2, 1200);
+  x.font = `700 40px ${F}`; x.fillStyle = '#3df5ff'; x.fillText(SITE.toUpperCase(), W / 2, 1256);
+  x.textAlign = 'start';
+}
+$('yShare').addEventListener('click', async () => {
+  if (!Y || !Y.hardest) return;
+  drawYesterday();
+  const text = `Only ${Y.hardest.pct}% of Botcha players caught yesterday's bot. Can you spot today's? ${SITE}`;
+  try {
+    const blob = await new Promise(r => $('yCanvas').toBlob(r, 'image/png'));
+    const file = blob && new File([blob], 'botcha-yesterday.png', { type: 'image/png' });
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'botcha-yesterday.png'; a.click();
+  } catch(e) {}
+});
+
 // name
 $('nameBtn').addEventListener('click', () => {
   if (ME.profile.guest) { show('account'); return; }
@@ -206,7 +290,7 @@ $('nameForm').addEventListener('submit', async e => {
 });
 
 // ---------- mission ----------
-let M = null, R = null, timer = null, tStart = 0, picked = -1, revealed = false, busy = false;
+let M = null, R = null, timer = null, tStart = 0, picked = -1, revealed = false, busy = false, sel = [], noBot = false;
 async function startMission(mode){
   M = { mode, i: mode === 'daily' ? Math.min(ME.answered_today || 0, 4) : 0, score: 0, combo: 0, picks: [], scanUsed: false, xp: 0 };
   if (mode === 'daily' && (ME.answered_today || 0) >= 5) { await finishMission(false); return; }
@@ -217,7 +301,8 @@ async function startMission(mode){
   show('round'); startRound();
 }
 async function startRound(){
-  picked = -1; revealed = false; busy = true;
+  picked = -1; sel = []; noBot = false; revealed = false; busy = true;
+  $('tellBox').hidden = true; $('nobotBtn').hidden = true;
   $('sigs').innerHTML = '<p class="muted center" style="grid-column:1/-1">Intercepting signals…</p>';
   $('fireBtn').disabled = true; $('fireBtn').classList.remove('next'); $('fireLbl').textContent = 'STAND BY';
   $('hintBtn').disabled = true;
@@ -239,6 +324,9 @@ async function startRound(){
   }
   busy = false;
   $('rTopic').textContent = R.topic;
+  const wk = M.mode === 'daily' && R.weekend;
+  $('rSigs').textContent = wk ? 'TWIST WEEKEND · 0, 1 OR 2 BOTS' : '4 SIGNALS · 1 SYNTHETIC';
+  $('nobotBtn').hidden = !wk; $('nobotBtn').classList.remove('on');
   $('rRound').textContent = `${M.i + 1}/${ROUNDS_PER_MISSION}`;
   $('rScore').textContent = fmt(M.score);
   $('rCombo').textContent = '×' + mult();
@@ -269,11 +357,29 @@ function renderPips(){
     return `<i class="${p ? (p.ok === null ? 'w' : p.ok ? 'w' : 'l') : k === M.i ? 'on' : ''}"></i>`;
   }).join('');
 }
+const multi = () => M && M.mode === 'daily' && R && R.weekend;
+function syncSel(){
+  document.querySelectorAll('.sig').forEach(x => x.classList.toggle('sel', sel.includes(+x.dataset.k)));
+  $('nobotBtn').classList.toggle('on', noBot);
+  picked = sel.length ? sel[sel.length - 1] : -1;
+  const any = sel.length || noBot;
+  $('fireBtn').disabled = !any;
+  $('fireLbl').textContent = noBot ? 'CONFIRM: NO BOT HERE' : sel.length ? 'NEUTRALISE ' + sel.map(k => 'SIG-0' + (k + 1)).join(' + ') : 'SELECT A TARGET';
+}
 $('sigs').addEventListener('click', e => {
   const b = e.target.closest('.sig'); if (!b || revealed || busy || b.disabled) return;
-  document.querySelectorAll('.sig').forEach(x => x.classList.remove('sel'));
-  b.classList.add('sel'); picked = +b.dataset.k; sfx.lock(); buzz(10);
-  $('fireBtn').disabled = false; $('fireLbl').textContent = 'NEUTRALISE SIG-0' + (picked + 1);
+  const k = +b.dataset.k;
+  if (multi()) {
+    noBot = false;
+    if (sel.includes(k)) sel = sel.filter(x => x !== k);
+    else { sel.push(k); if (sel.length > 2) sel.shift(); }
+  } else sel = [k];
+  sfx.lock(); buzz(10); syncSel();
+});
+$('nobotBtn').addEventListener('click', () => {
+  if (revealed || busy) return;
+  noBot = !noBot; if (noBot) sel = [];
+  sfx.lock(); buzz(10); syncSel();
 });
 $('hintBtn').addEventListener('click', async () => {
   if (revealed || busy || $('hintBtn').disabled) return;
@@ -283,7 +389,7 @@ $('hintBtn').addEventListener('click', async () => {
     if (M.mode === 'daily') M.scanUsed = true;
     const el = [...$('sigs').children].find(x => +x.dataset.id === r.human_id);
     if (el) {
-      if (el.classList.contains('sel')) { el.classList.remove('sel'); picked = -1; $('fireBtn').disabled = true; $('fireLbl').textContent = 'SELECT A TARGET'; }
+      if (sel.includes(+el.dataset.k)) { sel = sel.filter(x => x !== +el.dataset.k); syncSel(); }
       el.disabled = true; el.classList.add('scanned');
       const tag = el.querySelector('.tag'); tag.hidden = false; tag.textContent = 'SCANNED · HUMAN';
     }
@@ -292,7 +398,7 @@ $('hintBtn').addEventListener('click', async () => {
 });
 $('fireBtn').addEventListener('click', () => {
   if (busy) return;
-  if (!revealed) { if (picked >= 0) reveal(false); return; }
+  if (!revealed) { if (sel.length || noBot) reveal(false); return; }
   if (M.i < ROUNDS_PER_MISSION - 1) { M.i++; startRound(); }
   else if (M.mode === 'daily') finishMission(false);
   else showPracticeResults();
@@ -301,15 +407,15 @@ async function reveal(timeout){
   if (revealed || busy) return; revealed = true; busy = true; clearInterval(timer);
   $('hintBtn').disabled = true;
   const els = [...$('sigs').children];
-  const msgId = (!timeout && picked >= 0) ? +els[picked].dataset.id : null;
+  const ids = timeout ? null : noBot ? [] : sel.map(k => +els[k].dataset.id);
   $('fireBtn').disabled = true; $('fireLbl').textContent = 'VERIFYING…';
   let res;
   try {
     res = M.mode === 'daily'
-      ? await rpc('submit_pick', { p_idx: M.i, p_message_id: msgId })
-      : await rpc('practice_pick', { p_id: R.id, p_message_id: msgId });
+      ? await rpc('submit_picks', { p_idx: M.i, p_ids: ids })
+      : await rpc('practice_pick', { p_id: R.id, p_message_id: ids && ids.length ? ids[0] : null });
   } catch (e) {
-    busy = false; revealed = false; $('fireBtn').disabled = picked < 0; $('fireLbl').textContent = 'RETRY';
+    busy = false; revealed = false; $('fireBtn').disabled = !(sel.length || noBot); $('fireLbl').textContent = 'RETRY';
     toastMsg('CONNECTION LOST · TAP TO RETRY');
     return;
   }
@@ -317,20 +423,32 @@ async function reveal(timeout){
   const ok = !!res.correct, pts = res.pts || 0;
   if (M.mode === 'daily') { M.combo = res.combo || 0; M.score = res.score; }
   else { M.combo = ok ? M.combo + 1 : 0; M.score += pts; M.xp += res.xp_gain || 0; }
-  const botText = (R.msgs.find(m => m.id === res.ai_id) || {}).body || '';
-  M.picks[M.i] = { ok, pts, topic: R.topic, bot: botText, timeout: !!res.timed_out, pct: res.caught_pct };
+  const aiIds = res.ai_ids || (res.ai_id ? [res.ai_id] : []);
+  const botText = aiIds.length ? aiIds.map(id => (R.msgs.find(m => m.id === id) || {}).body || '').join('  ·  ') : '';
+  const tells = res.tells || {};
+  const tellText = tells.round || (tells.msgs || []).map(t => t.tell).filter(Boolean).join(' ');
+  M.picks[M.i] = { ok, pts, topic: R.topic, bot: botText, nobot: aiIds.length === 0, timeout: !!res.timed_out, pct: res.caught_pct, tell: tellText };
   els.forEach((el, k) => {
     el.disabled = true; el.classList.remove('sel');
     const tag = el.querySelector('.tag'); tag.hidden = false;
-    if (+el.dataset.id === res.ai_id) { el.classList.add('bot'); tag.textContent = 'SYNTHETIC · AI'; }
-    else { el.classList.remove('scanned'); el.classList.add('human'); tag.textContent = 'HUMAN'; if (k === picked && !timeout) { el.classList.add('wrong'); tag.textContent = 'HUMAN · YOU HIT THIS'; } }
+    if (aiIds.includes(+el.dataset.id)) { el.classList.add('bot'); tag.textContent = 'SYNTHETIC · AI'; }
+    else { el.classList.remove('scanned'); el.classList.add('human'); tag.textContent = 'HUMAN'; if (sel.includes(k) && !timeout) { el.classList.add('wrong'); tag.textContent = 'HUMAN · YOU HIT THIS'; } }
   });
+  $('nobotBtn').hidden = true;
+  if (tellText) {
+    $('tellBox').innerHTML = `<small>${aiIds.length === 0 ? 'TWIST · NO BOT THIS ROUND' : aiIds.length === 2 ? 'TWIST · TWO BOTS · HOW TO SPOT THEM' : 'HOW TO SPOT IT'}</small><p></p>`;
+    $('tellBox').querySelector('p').textContent = tellText;
+    $('tellBox').hidden = false;
+  }
   renderAuthors(res.authors || [], els);
   const crowd = M.mode === 'daily' && res.caught_pct != null && res.players > 1 ? ` · ${res.caught_pct}% CAUGHT IT` : '';
   const to = $('toast');
   to.className = 'toast ' + (ok ? 'win' : 'lose');
-  to.innerHTML = ok ? `TARGET DOWN<small>+${pts}${M.mode === 'daily' ? ' · COMBO ×' + mult() : ''}${crowd}</small>`
-    : res.timed_out ? `TIME'S UP<small>THE BOT SLIPPED AWAY${crowd}</small>` : `WRONG TARGET<small>YOU HIT A HUMAN${crowd}</small>`;
+  const twist = aiIds.length !== 1;
+  to.innerHTML = ok ? `${aiIds.length === 0 ? 'NO BOT · CORRECT' : aiIds.length === 2 ? 'DOUBLE TAKEDOWN' : 'TARGET DOWN'}<small>+${pts}${M.mode === 'daily' ? ' · COMBO ×' + mult() : ''}${crowd}</small>`
+    : res.timed_out ? `TIME'S UP<small>${twist ? (aiIds.length ? 'TWIST: THERE WERE 2 BOTS' : 'TWIST: THERE WAS NO BOT') : 'THE BOT SLIPPED AWAY'}${crowd}</small>`
+    : twist ? `TWIST ROUND<small>${aiIds.length ? 'THERE WERE 2 BOTS' : 'THERE WAS NO BOT'}${crowd}</small>`
+    : `WRONG TARGET<small>${sel.length ? 'YOU HIT A HUMAN' : 'THERE WAS A BOT'}${crowd}</small>`;
   void to.offsetWidth; to.classList.add('go');
   if (ok) { sfx.win(); buzz([20, 40, 20]); } else { sfx.lose(); buzz(80); }
   $('rScore').textContent = fmt(M.score);
@@ -347,7 +465,8 @@ function renderAuthors(list, els){
     const k = els.findIndex(el => +el.dataset.id === a.id); if (k < 0) return;
     const tag = els[k].querySelector('.tag'); tag.textContent += ' · BY ' + a.name.toUpperCase();
     const row = document.createElement('div'); row.className = 'au';
-    const t = document.createElement('span'); t.innerHTML = `SIG-0${k + 1} was written by <b></b>`; t.querySelector('b').textContent = a.name;
+    const t = document.createElement('span'); t.innerHTML = `SIG-0${k + 1} written by <b></b><em></em>`; t.querySelector('b').textContent = a.name;
+    t.querySelector('em').textContent = a.views >= 5 && a.fooled_pct != null ? ` · fooled ${a.fooled_pct}% of hunters` : ' · new message';
     row.appendChild(t);
     if (a.name !== ME.profile.name) {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = 'REPORT: CLEARLY AI';
@@ -381,7 +500,8 @@ async function finishMission(fromHome){
   ME.history = Object.assign({}, ME.history, { [r.day]: r.caught });
   const res = {
     mode: 'daily', day: r.day, caught: r.caught, score: r.score, xp: r.xp_gain, rank: r.rank, players: r.players,
-    picks: (r.rounds || []).map(x => ({ ok: !!x.correct, pts: x.pts, topic: x.topic, bot: x.bot, timeout: !!x.timed_out, pct: x.caught_pct })),
+    picks: (r.rounds || []).map(x => ({ ok: !!x.correct, pts: x.pts, topic: x.topic, bot: x.bot, nobot: x.kind === 'nobot', timeout: !!x.timed_out, pct: x.caught_pct, tell: x.tell })),
+    newBadges: r.new_badges || [],
     rankUp: r.fresh && rankFor(r.profile.xp)[1] !== before ? rankFor(r.profile.xp)[1] : null
   };
   showResults(res);
@@ -402,7 +522,10 @@ function showResults(res){
   $('resRank').textContent = rankFor(ME.profile.xp)[1];
   $('rankUp').hidden = !res.rankUp; if (res.rankUp) { $('rankUp').textContent = 'RANK UP · ' + res.rankUp; sfx.win(); }
   $('resRankLine').textContent = res.rank ? `#${fmt(res.rank)} of ${fmt(res.players)} agents today` : 'Practice XP counts at half.';
-  $('recap').innerHTML = res.picks.map(p => `<div class="rc"><span class="mk ${p.ok ? 'w' : 'l'}">${p.ok ? '✓' : '✗'}</span><div><b>${esc(p.topic)} · ${p.ok ? '+' + p.pts : p.timeout ? 'timed out' : 'missed'}${p.pct != null ? ' · ' + p.pct + '% caught it' : ''}</b><p>The bot: “${esc(p.bot)}”</p></div></div>`).join('');
+  $('recap').innerHTML = res.picks.map(p => `<div class="rc"><span class="mk ${p.ok ? 'w' : 'l'}">${p.ok ? '✓' : '✗'}</span><div><b>${esc(p.topic)} · ${p.ok ? '+' + p.pts : p.timeout ? 'timed out' : 'missed'}${p.pct != null ? ' · ' + p.pct + '% caught it' : ''}</b><p>${p.nobot ? 'Twist: no bot this round.' : (p.bot || '').includes('  ·  ') ? 'The bots: “' + esc(p.bot).replace('  ·  ', '” and “') + '”' : 'The bot: “' + esc(p.bot || '') + '”'}</p>${p.tell ? `<p class="tl">${esc(p.tell)}</p>` : ''}</div></div>`).join('');
+  const nb = res.newBadges || [];
+  $('newBadges').hidden = !nb.length;
+  if (nb.length) { $('newBadges').textContent = 'NEW BADGE · ' + nb.map(b => (BADGES[b] || [b])[0]).join(' · '); sfx.win(); }
   $('nextIn').textContent = res.mode === 'daily' ? `Next mission in ${fmtLeft()}.` : '';
   $('resGuest').hidden = !ME.profile.guest;
   const D = ME.profile.decoy || {};
@@ -717,6 +840,93 @@ async function renderFool(){
     body.append(b, p); d.append(mk, body); list.appendChild(d);
   });
 }
+
+// ---------- leagues ----------
+let LG = null, lgScope = 'week';
+const lgLink = code => BASE + 'play.html?join=' + code;
+async function renderLeagues(){
+  const guest = !ME || ME.profile.guest;
+  $('lgGuest').hidden = !guest; $('lgMember').hidden = guest;
+  $('lgMsg').textContent = '';
+  const pj = pendingJoin();
+  if (guest) { if (pj) $('lgGuest').querySelector('span').innerHTML = `<b>You've been invited to a league (code ${esc(pj)}).</b> Create a free account to join it.`; return; }
+  if (pj) {
+    try { sessionStorage.removeItem(JOIN_KEY); } catch(e){}
+    try { const r = await rpc('join_league', { p_code: pj }); await refreshMe(); openLeague(r.id); return; }
+    catch (e) { $('lgMsg').textContent = errText(e); }
+  }
+  const list = $('lgList'); list.innerHTML = '<p class="muted">Loading…</p>';
+  let ls = [];
+  try { ls = await rpc('my_leagues'); } catch (e) { list.innerHTML = '<p class="muted">Could not load your leagues.</p>'; return; }
+  list.textContent = '';
+  if (!ls.length) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = "You're not in any league yet. Start one for your group and share the code."; list.appendChild(p); return; }
+  ls.forEach(l => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'lg-item chamf';
+    b.innerHTML = `<span><b></b><small>${l.members} member${l.members === 1 ? '' : 's'} · code ${esc(l.code)}</small></span><em>#${l.rank}<small>this week</small></em>`;
+    b.querySelector('b').textContent = l.name;
+    b.onclick = () => openLeague(l.id);
+    list.appendChild(b);
+  });
+}
+$('lgSave').addEventListener('click', () => show('account'));
+$('lgJoinForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const code = $('lgCodeIn').value.trim().toUpperCase();
+  if (code.length < 4) { $('lgMsg').textContent = 'Enter the 6-character code your friend shared.'; return; }
+  try { const r = await rpc('join_league', { p_code: code }); $('lgCodeIn').value = ''; sfx.lock(); openLeague(r.id); }
+  catch (err) { $('lgMsg').textContent = errText(err); }
+});
+$('lgCreateForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try { const r = await rpc('create_league', { p_name: $('lgNameIn').value }); $('lgNameIn').value = ''; sfx.lock(); openLeague(r.id); }
+  catch (err) { $('lgMsg').textContent = errText(err); }
+});
+async function openLeague(id){
+  show('league'); lgScope = 'week';
+  LG = { id };
+  await loadLeague();
+}
+async function loadLeague(){
+  document.querySelectorAll('#lgTabs .tab').forEach(t => { const on = t.dataset.s === lgScope; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
+  const list = $('lgBoard'); list.innerHTML = '<li class="muted">Loading…</li>';
+  let d;
+  try { d = await rpc('league_board', { p_id: LG.id, p_scope: lgScope }); } catch (e) { list.innerHTML = `<li class="muted">${esc(errText(e))}</li>`; return; }
+  LG = d;
+  $('lgTitle').textContent = d.name.toUpperCase();
+  $('lgCode').textContent = d.code;
+  const fmtD = s => new Date(s + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  $('lgNote').textContent = lgScope === 'week'
+    ? `${fmtD(d.week_from)} – ${fmtD(d.week_to)} · ${d.members} member${d.members === 1 ? '' : 's'} · resets every Monday`
+    : `Today's mission · ${d.members} member${d.members === 1 ? '' : 's'}`;
+  $('lgWinner').hidden = !d.last_winner;
+  if (d.last_winner) $('lgWinner').innerHTML = `LAST WEEK'S WINNER · <b></b> · ${fmt(d.last_winner.score)} PTS`, $('lgWinner').querySelector('b').textContent = d.last_winner.name;
+  list.textContent = '';
+  d.top.forEach((row, i) => {
+    const li = document.createElement('li'); li.className = 'lbr' + (row.me ? ' me' : '') + (i < 3 && row.score > 0 ? ' top' + (i + 1) : '');
+    const n = document.createElement('span'); n.className = 'pos'; n.textContent = i + 1;
+    const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = row.name + (row.me ? ' (you)' : '');
+    const v = document.createElement('span'); v.className = 'val';
+    v.textContent = row.days ? `${fmt(row.score)}` : '–';
+    const sm = document.createElement('small'); sm.textContent = row.days ? (lgScope === 'week' ? `${row.caught} caught · ${row.days} day${row.days === 1 ? '' : 's'}` : `${row.caught}/5 caught`) : 'not played';
+    v.appendChild(sm);
+    li.append(n, nm, v); list.appendChild(li);
+  });
+  if (d.members < 2) { const li = document.createElement('li'); li.className = 'muted'; li.textContent = 'Just you so far. Invite your group with the button above.'; list.appendChild(li); }
+}
+document.querySelectorAll('#lgTabs .tab').forEach(t => t.addEventListener('click', () => { lgScope = t.dataset.s; loadLeague(); }));
+$('lgBack').addEventListener('click', () => show('leagues'));
+const inviteText = () => `Join my Botcha league "${LG.name}" and let's see who spots the AI fastest. Code: ${LG.code}\n${lgLink(LG.code)}`;
+$('lgWa').addEventListener('click', () => { window.open('https://wa.me/?text=' + encodeURIComponent(inviteText()), '_blank', 'noopener'); });
+$('lgShare').addEventListener('click', async () => {
+  try { if (navigator.share) { await navigator.share({ text: inviteText() }); return; } await navigator.clipboard.writeText(inviteText()); toastLg('Invite copied. Paste it in your group.'); }
+  catch (e) { if (!(e && e.name === 'AbortError')) toastLg('Copy blocked here. Share the code: ' + LG.code); }
+});
+function toastLg(t){ $('lgNote').textContent = t; }
+$('lgLeave').addEventListener('click', async () => {
+  if (!LG || !confirmLeave()) return;
+  try { await rpc('leave_league', { p_id: LG.id }); await refreshMe(); show('leagues'); } catch (e) { toastLg(errText(e)); }
+});
+function confirmLeave(){ return window.confirm('Leave this league? You can rejoin later with the code.'); }
 
 // ---------- radar ----------
 (() => {
