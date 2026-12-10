@@ -57,7 +57,17 @@ a{color:var(--cy)}
       <button data-s="live">LIVE</button>
       <button data-s="rejected">REJECTED</button>
       <button data-s="removed">REMOVED</button>
+      <button data-s="paste">ADD REAL MESSAGES</button>
     </div>
+    <form class="card" id="paste" hidden>
+      <p class="muted" style="margin:0 0 10px">Paste real messages from real people (friends, groups, Fool mode DMs), one per line. Each one replaces a placeholder human line on that topic. Only add messages the writer has agreed to share, and remove names or phone numbers.</p>
+      <label for="pTopic" class="muted">Topic</label>
+      <select id="pTopic" style="width:100%;margin:6px 0 12px;background:#05080f;color:#e6fbff;border:1px solid #3df5ff30;padding:12px;font-size:16px"></select>
+      <label for="pLines" class="muted">Messages (one per line, 10-200 characters)</label>
+      <textarea id="pLines" rows="7" style="width:100%;margin-top:6px;background:#05080f;color:#e6fbff;border:1px solid #3df5ff30;padding:12px;font-size:16px;font-family:inherit"></textarea>
+      <div class="acts"><button class="ap" type="submit">REPLACE PLACEHOLDERS</button></div>
+      <p class="msg" id="pMsg" style="color:#ffc24d"></p>
+    </form>
     <div id="list"><p class="muted">Loading…</p></div>
     <p class="muted"><a href="play.html">Back to the game</a> · <button id="out" style="background:none;border:0;color:var(--cy);text-decoration:underline;font:inherit;cursor:pointer">Log out</button></p>
   </div>
@@ -91,7 +101,31 @@ document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click
   status = b.dataset.s; document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b)); load();
 }));
 
+async function loadPaste(){
+  $('list').textContent = '';
+  let t = [];
+  try { t = await rpc('admin_draft_topics'); } catch (e) { $('pMsg').textContent = err(e); return; }
+  const left = t.reduce((a, x) => a + x.drafts, 0);
+  $('sub').textContent = `Placeholder human lines left: ${left}`;
+  const sel = $('pTopic'), cur = sel.value; sel.textContent = '';
+  t.forEach(x => { const o = document.createElement('option'); o.value = x.topic; o.textContent = `${x.topic} · ${x.drafts} placeholder${x.drafts === 1 ? '' : 's'} left${x.kind !== 'normal' ? ' · weekend twist' : ''}`; if (!x.drafts) o.disabled = true; sel.appendChild(o); });
+  if (cur) sel.value = cur;
+}
+$('paste').addEventListener('submit', async e => {
+  e.preventDefault();
+  const lines = $('pLines').value.split('\n').map(x => x.trim()).filter(Boolean);
+  if (!lines.length) { $('pMsg').textContent = 'Paste at least one message.'; return; }
+  try {
+    const r = await rpc('admin_add_humans', { p_topic: $('pTopic').value, p_lines: lines });
+    $('pMsg').textContent = `Replaced ${r.replaced}. ${r.skipped ? r.skipped + ' skipped (too short, too long, or no placeholder left). ' : ''}${r.left_on_topic} placeholder${r.left_on_topic === 1 ? '' : 's'} left on this topic.`;
+    if (r.replaced) $('pLines').value = '';
+    loadPaste();
+  } catch (e2) { $('pMsg').textContent = err(e2); }
+});
+
 async function load(){
+  $('paste').hidden = status !== 'paste';
+  if (status === 'paste') return loadPaste();
   const list = $('list'); list.innerHTML = '<p class="muted">Loading…</p>';
   let d;
   try { d = await rpc('admin_list', { p_status: status }); }

@@ -180,6 +180,9 @@ function renderHome(){
   $('hDecoy').textContent = D.live ? `✍ Your messages fooled ${fmt(D.fooled)} hunter${D.fooled === 1 ? '' : 's'} · ${fmt(D.pts)} fool pts` : P.pending ? `✍ ${P.pending} message${P.pending === 1 ? '' : 's'} waiting for review` : '';
   $('hBest').textContent = 'BEST: ' + (P.best ? fmt(P.best) + ' PTS' : '–');
   $('hTwist').hidden = !ME.weekend;
+  $('hLevel').innerHTML = (P.played || 0) >= 2
+    ? '<b>HARD MODE</b> The bots blend in now: no emojis, no fancy dashes. Look for the tiny habits.'
+    : `<b>TRAINING · MISSION ${(P.played || 0) + 1} OF 2</b> Easier bots while you learn. Hard mode starts on your 3rd mission.`;
   renderBadges(P.badges || []);
   loadYesterday();
   $('muteBtn').innerHTML = L.muted
@@ -502,6 +505,7 @@ async function finishMission(fromHome){
     mode: 'daily', day: r.day, caught: r.caught, score: r.score, xp: r.xp_gain, rank: r.rank, players: r.players,
     picks: (r.rounds || []).map(x => ({ ok: !!x.correct, pts: x.pts, topic: x.topic, bot: x.bot, nobot: x.kind === 'nobot', timeout: !!x.timed_out, pct: x.caught_pct, tell: x.tell })),
     newBadges: r.new_badges || [],
+    hardUnlock: !!(r.fresh && r.profile && r.profile.played === 2),
     rankUp: r.fresh && rankFor(r.profile.xp)[1] !== before ? rankFor(r.profile.xp)[1] : null
   };
   showResults(res);
@@ -523,9 +527,11 @@ function showResults(res){
   $('rankUp').hidden = !res.rankUp; if (res.rankUp) { $('rankUp').textContent = 'RANK UP · ' + res.rankUp; sfx.win(); }
   $('resRankLine').textContent = res.rank ? `#${fmt(res.rank)} of ${fmt(res.players)} agents today` : 'Practice XP counts at half.';
   $('recap').innerHTML = res.picks.map(p => `<div class="rc"><span class="mk ${p.ok ? 'w' : 'l'}">${p.ok ? '✓' : '✗'}</span><div><b>${esc(p.topic)} · ${p.ok ? '+' + p.pts : p.timeout ? 'timed out' : 'missed'}${p.pct != null ? ' · ' + p.pct + '% caught it' : ''}</b><p>${p.nobot ? 'Twist: no bot this round.' : (p.bot || '').includes('  ·  ') ? 'The bots: “' + esc(p.bot).replace('  ·  ', '” and “') + '”' : 'The bot: “' + esc(p.bot || '') + '”'}</p>${p.tell ? `<p class="tl">${esc(p.tell)}</p>` : ''}</div></div>`).join('');
-  const nb = res.newBadges || [];
-  $('newBadges').hidden = !nb.length;
-  if (nb.length) { $('newBadges').textContent = 'NEW BADGE · ' + nb.map(b => (BADGES[b] || [b])[0]).join(' · '); sfx.win(); }
+  const nb = res.newBadges || [], notes = [];
+  if (nb.length) notes.push('NEW BADGE · ' + nb.map(b => (BADGES[b] || [b])[0]).join(' · '));
+  if (res.hardUnlock) notes.push('HARD MODE UNLOCKED · From tomorrow the bots stop using emojis and dashes');
+  $('newBadges').hidden = !notes.length;
+  if (notes.length) { $('newBadges').innerHTML = notes.map(n => `<div>${esc(n)}</div>`).join(''); if (nb.length) sfx.win(); }
   $('nextIn').textContent = res.mode === 'daily' ? `Next mission in ${fmtLeft()}.` : '';
   $('resGuest').hidden = !ME.profile.guest;
   const D = ME.profile.decoy || {};

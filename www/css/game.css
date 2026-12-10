@@ -409,3 +409,6 @@ kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border:1px 
   #s-round .ractions{position:sticky;bottom:0;z-index:30;margin:0 -14px;padding:14px 14px calc(12px + env(safe-area-inset-bottom));
     background:linear-gradient(to bottom,#05080f00,#05080fe6 18px,#05080f 40%)}
 }
+.lvl{margin:8px 0 4px;font-size:13px;line-height:1.4;color:var(--soft)}
+.lvl b{display:block;font:700 11px/1 var(--ui);letter-spacing:.2em;color:var(--cy);margin-bottom:4px}
+.newbadge div+div{margin-top:8px;padding-top:8px;border-top:1px solid #05080f33}
