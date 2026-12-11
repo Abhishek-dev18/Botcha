@@ -266,11 +266,15 @@
         <label for="suEmail">Email</label>
         <input id="suEmail" class="txtin" type="email" autocomplete="email" required>
         <label class="check"><input type="checkbox" id="suAgree"> I agree to the <a href="terms.html" target="_blank" rel="noopener">Terms</a> and <a href="privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</label>
+        <button class="btn gbtn" type="button" id="suGoogle" data-google><svg class="gicon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1C3.4 21.4 7.4 24 12 24z"/><path fill="#FBBC05" d="M5.4 14.4c-.2-.7-.4-1.5-.4-2.4s.1-1.6.4-2.4V6.5h-4C.5 8.2 0 10 0 12s.5 3.8 1.4 5.5l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.6 1.4 6.5l4 3.1c.9-2.8 3.5-4.8 6.6-4.8z"/></svg>CONTINUE WITH GOOGLE</button>
+        <div class="or" data-google><span>OR WITH EMAIL</span></div>
         <button class="btn primary" type="submit">SEND CONFIRMATION LINK</button>
         <p class="share-note" id="suMsg"></p>
         <p class="hint">Your current progress moves into the new account. You'll choose a password after confirming your email.</p>
       </form>
       <form class="panel chamf ac-form" id="loginForm" hidden novalidate>
+        <button class="btn gbtn" type="button" id="liGoogle" data-google><svg class="gicon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.6-4.9h-4v3.1C3.4 21.4 7.4 24 12 24z"/><path fill="#FBBC05" d="M5.4 14.4c-.2-.7-.4-1.5-.4-2.4s.1-1.6.4-2.4V6.5h-4C.5 8.2 0 10 0 12s.5 3.8 1.4 5.5l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.7 0 3.3.6 4.5 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.4 0 3.4 2.6 1.4 6.5l4 3.1c.9-2.8 3.5-4.8 6.6-4.8z"/></svg>LOG IN WITH GOOGLE</button>
+        <div class="or" data-google><span>OR WITH EMAIL</span></div>
         <label for="liEmail">Email</label>
         <input id="liEmail" class="txtin" type="email" autocomplete="email" required>
         <label for="liPass">Password</label>
@@ -287,7 +291,7 @@
       <div class="panel chamf">
         <h2 class="h2">Check your email</h2>
         <p class="muted">We sent a link to <b id="ckEmail"></b>. Open it on this device to confirm your account, then choose a password.</p>
-        <p class="hint">No email? Check spam, or wait a minute and resend.</p>
+        <p class="hint">No email? Check your spam or promotions folder, or wait a minute and resend.</p>
         <div class="row2"><button class="btn ghost" id="ckResend">RESEND</button><button class="btn ghost" id="ckChange">CHANGE EMAIL</button></div>
         <p class="share-note" id="ckMsg"></p>
       </div>

@@ -412,3 +412,8 @@ kbd{display:inline-block;min-width:24px;padding:2px 6px;margin:0 2px;border:1px 
 .lvl{margin:8px 0 4px;font-size:13px;line-height:1.4;color:var(--soft)}
 .lvl b{display:block;font:700 11px/1 var(--ui);letter-spacing:.2em;color:var(--cy);margin-bottom:4px}
 .newbadge div+div{margin-top:8px;padding-top:8px;border-top:1px solid #05080f33}
+
+.btn.gbtn{background:#fff;color:#1f1f1f;letter-spacing:.12em}
+.btn.gbtn .gicon{width:20px;height:20px;flex:none}
+.ac-form .or{display:flex;align-items:center;gap:10px;margin:10px 0 0;font:600 11px/1 var(--ui);letter-spacing:.16em;color:var(--mute)}
+.ac-form .or::before,.ac-form .or::after{content:"";flex:1;height:1px;background:#3df5ff33}

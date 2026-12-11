@@ -15,7 +15,7 @@ a{color:#3df5ff}h1{font-size:34px;line-height:1.1;color:#e6fbff;margin:24px 0 6p
 <h2>What we collect</h2>
 <ul>
 <li><b>Guest players:</b> a random anonymous account ID created when you first play, your auto-generated agent name, and your game data (rounds played, picks, scores, XP, streak).</li>
-<li><b>Registered players:</b> the same, plus your email address, the agent name you choose, and your password (stored only as a secure hash by our login provider; we never see it).</li>
+<li><b>Registered players:</b> the same, plus your email address, the agent name you choose, and your password (stored only as a secure hash by our login provider; we never see it). If you sign in with Google, we get your email address and basic profile from Google and no password is stored.</li>
 <li><b>Fool mode:</b> messages you choose to submit, with the topic you picked.</li>
 <li><b>On your device:</b> small settings (sound on or off, whether you've seen the intro) and your login session, stored in your browser's local storage.</li>
 </ul>
@@ -28,7 +28,7 @@ a{color:#3df5ff}h1{font-size:34px;line-height:1.1;color:#e6fbff;margin:24px 0 6p
 <li>To review Fool mode submissions; approved ones may be shown to other players as part of rounds, without your name.</li>
 </ul>
 <h2>Who processes it</h2>
-<p>Our database and login are run by Supabase (servers in Singapore). The website is hosted by Vercel. Fonts are loaded from Google Fonts. These providers process data only to provide their services to us.</p>
+<p>Our database and login are run by Supabase (servers in Singapore). The website is hosted by Vercel. Fonts are loaded from Google Fonts. If you choose Google sign-in, Google handles that login. Account emails are sent through Resend. These providers process data only to provide their services to us.</p>
 <h2>How long we keep it</h2>
 <ul>
 <li>Guest accounts that haven't played for 30 days are deleted automatically, with all their game data.</li>

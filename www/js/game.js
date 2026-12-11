@@ -84,6 +84,10 @@ let USER = null, pwMode = null; // pwMode: 'set' | 'reset' | 'change'
 const isGuest = () => !USER || USER.is_anonymous;
 const BASE = location.origin + location.pathname.replace(/[^/]*$/, '');
 const RETURN_URL = BASE + 'play.html?acct=1';
+// Google sign-in needs a real web address to come back to; it doesn't work inside the Android app shell.
+const GOOGLE_OK = /^https?:$/.test(location.protocol) && location.hostname !== 'localhost';
+const GKEY = 'botcha_google';
+const viaGoogle = () => !!(USER && ((USER.app_metadata && (USER.app_metadata.providers || []).includes('google')) || (USER.identities || []).some(i => i.provider === 'google')));
 sb.auth.onAuthStateChange((ev, session) => {
   USER = session ? session.user : null;
   if (ev === 'PASSWORD_RECOVERY') { pwMode = 'reset'; if (ME) show('account'); }
@@ -102,14 +106,21 @@ async function connect(){
     }
     await loadUser();
     ME = await rpc('get_me');
-    const fromLink = /[?&]acct=1/.test(location.search) || /error_code=/.test(location.hash);
+    const fromLink = /[?&]acct=1/.test(location.search) || /error_code=/.test(location.hash + location.search);
     const hp = new URLSearchParams(location.hash.slice(1));
-    const linkErr = hp.get('error_code') ? (hp.get('error_code') === 'otp_expired'
+    const qp = new URLSearchParams(location.search);
+    const ecode = hp.get('error_code') || qp.get('error_code');
+    const edesc = hp.get('error_description') || qp.get('error_description');
+    const linkErr = ecode ? (ecode === 'otp_expired'
       ? 'That link has expired or was already used. Send a new one below and open only the newest email.'
-      : (hp.get('error_description') || 'That link did not work. Try again.')) : '';
+      : ecode === 'identity_already_exists'
+      ? 'That Google account already has a Botcha account. Tap LOG IN, then Log in with Google.'
+      : (edesc || 'That did not work. Try again.')) : '';
+    const gFlow = (() => { try { const v = localStorage.getItem(GKEY); localStorage.removeItem(GKEY); return v; } catch(e){ return null; } })();
     if (fromLink) history.replaceState(null, '', location.pathname);
     if (linkErr) { pwMode = null; L.introSeen = true; saveL(); show('account'); $('ckMsg').textContent = linkErr; $('suMsg').textContent = linkErr; $('liMsg').textContent = linkErr; return; }
-    if (!isGuest() && USER.email && !(USER.user_metadata && USER.user_metadata.has_password) && !pwMode) pwMode = 'set';
+    if (gFlow && !isGuest() && viaGoogle()) { L.introSeen = true; saveL(); pwMode = null; show('home'); toastMsg(gFlow === 'link' ? 'ACCOUNT READY · PROGRESS SAVED' : 'WELCOME BACK'); sfx.win(); return; }
+    if (!isGuest() && USER.email && !viaGoogle() && !(USER.user_metadata && USER.user_metadata.has_password) && !pwMode) pwMode = 'set';
     if (pwMode || fromLink) { L.introSeen = true; saveL(); show('account'); return; }
     if (pendingJoin()) { L.introSeen = true; saveL(); show('leagues'); return; }
     show(L.introSeen ? 'home' : 'intro');
@@ -700,7 +711,8 @@ function renderAccount(){
     $('liWarn').hidden = !(ME && ME.profile.xp > 0);
     return;
   }
-  $('amEmail').textContent = USER.email || '';
+  $('amEmail').textContent = USER.email || ((USER.identities || []).map(i => i.identity_data && i.identity_data.email).find(Boolean)) || '';
+  $('amPass').hidden = viaGoogle() && !(USER.user_metadata && USER.user_metadata.has_password);
   $('amName').value = ME ? ME.profile.name : ''; $('amNameMsg').textContent = '';
   $('acMember').hidden = false;
 }
@@ -740,6 +752,30 @@ $('signupForm').addEventListener('submit', async e => {
 $('ckResend').addEventListener('click', async () => {
   try { const { error } = await sb.auth.resend({ type: 'email_change', email: USER.new_email }); if (error) throw error; $('ckMsg').textContent = 'Sent again.'; }
   catch (err) { $('ckMsg').textContent = errText(err); }
+});
+document.querySelectorAll('[data-google]').forEach(el => el.hidden = !GOOGLE_OK);
+$('suGoogle').addEventListener('click', async () => {
+  const msg = $('suMsg'), name = $('suName').value.trim();
+  if (!$('suAgree').checked) { msg.textContent = 'Please accept the Terms and Privacy Policy.'; return; }
+  msg.textContent = 'Opening Google…';
+  try {
+    if (name.length >= 3) {
+      if (!(await rpc('name_available', { p_name: name }))) { msg.textContent = 'That name is taken or not allowed. Try another, or clear it to keep your current name.'; return; }
+      ME.profile = await rpc('set_name', { p_name: name });
+    }
+    try { localStorage.setItem(GKEY, 'link'); } catch(e){}
+    // Attach Google to this guest account so the guest progress carries over.
+    const { error } = await sb.auth.linkIdentity({ provider: 'google', options: { redirectTo: RETURN_URL } });
+    if (error) throw error;
+  } catch (err) { try { localStorage.removeItem(GKEY); } catch(e){} msg.textContent = errText(err); }
+});
+$('liGoogle').addEventListener('click', async () => {
+  const msg = $('liMsg'); msg.textContent = 'Opening Google…';
+  try {
+    try { localStorage.setItem(GKEY, 'login'); } catch(e){}
+    const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: RETURN_URL } });
+    if (error) throw error;
+  } catch (err) { try { localStorage.removeItem(GKEY); } catch(e){} msg.textContent = errText(err); }
 });
 $('ckChange').addEventListener('click', () => { USER = Object.assign({}, USER, { new_email: null }); acTab = 'signup'; renderAccount(); });
 $('loginForm').addEventListener('submit', async e => {
