@@ -85,7 +85,7 @@ const isGuest = () => !USER || USER.is_anonymous;
 const BASE = location.origin + location.pathname.replace(/[^/]*$/, '');
 const RETURN_URL = BASE + 'play.html?acct=1';
 // Google sign-in needs a real web address to come back to; it doesn't work inside the Android app shell.
-const GOOGLE_OK = /^https?:$/.test(location.protocol) && location.hostname !== 'localhost';
+const GOOGLE_OK = CFG.google === true && /^https?:$/.test(location.protocol) && location.hostname !== 'localhost';
 const GKEY = 'botcha_google';
 const viaGoogle = () => !!(USER && ((USER.app_metadata && (USER.app_metadata.providers || []).includes('google')) || (USER.identities || []).some(i => i.provider === 'google')));
 sb.auth.onAuthStateChange((ev, session) => {
