@@ -3,5 +3,5 @@
 window.BOTCHA_CONFIG = {
   url: 'https://ugyqddvtkjejftxqppev.supabase.co',
   key: 'sb_publishable_ZCUGEGm_vAuA5Lcg3Q3npw_Hd7O4AUf',
-  site: 'botcha-iota.vercel.app'
+  site: 'playbotcha.in'
 };

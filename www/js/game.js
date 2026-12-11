@@ -849,7 +849,7 @@ async function renderFool(){
 
 // ---------- leagues ----------
 let LG = null, lgScope = 'week';
-const lgLink = code => BASE + 'play.html?join=' + code;
+const lgLink = code => 'https://' + SITE + '/play.html?join=' + code;
 async function renderLeagues(){
   const guest = !ME || ME.profile.guest;
   $('lgGuest').hidden = !guest; $('lgMember').hidden = guest;
